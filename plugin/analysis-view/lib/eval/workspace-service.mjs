@@ -123,7 +123,7 @@ export class EvalWorkspaceService {
       if(!task){
         const collector=workspace.id==='all'?this.collectAll:this.collect;
         task=collector({home:this.profile.home,profileRoot:this.profile.dir,cwd:workspace.path,workspaces:this.workspaces(),anchor:this.profile.installAnchor,
-          profile:this.profile.name,overlays:this.profile.overlays??[]}).then(async value=>{
+          profile:this.profile.name,overlays:this.profile.overlays,overlayPaths:this.profile.overlayPaths}).then(async value=>{
             this.controller.signal.throwIfAborted();
             this.configs.delete(workspace.id);this.configs.set(workspace.id,{at:Date.now(),value});
             while(this.configs.size>4)this.configs.delete(this.configs.keys().next().value);
@@ -180,7 +180,7 @@ export class EvalWorkspaceService {
     const id=url.searchParams.get('workspace'),period=url.searchParams.get('period')??7;
     if(['/data.json','/api/status','/api/eval-view'].includes(path))this.lastViewed=Date.now();
     if(path.startsWith('/api/management/')){
-      if(this.profile?.overlays?.length)return send(409,{error:'启动参数包含临时配置覆盖，请在原配置中管理加载项。'});
+      if(this.profile?.overlayPaths?.length||this.profile?.overlays?.length)return send(409,{error:'启动参数包含临时配置覆盖，请在原配置中管理加载项。'});
       const manager=await this.manager(id,origin),local=new URL(url);local.pathname=path;return manager.http(req,res,local);
     }
     if(req.method==='POST'){

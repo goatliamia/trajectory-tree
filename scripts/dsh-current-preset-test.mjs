@@ -46,4 +46,17 @@ test('all-workspace history uses cwd-free configuration and native global Skill 
   await writeFile(join(bundle,'index.js'),"throw Error('configuration collection must not activate plugins');\nexport function apply(ctx){ctx.tools.register({name:'scope_tool',description:'Updated fixture text.',parameters:{}});}");
   const updated=await collectCurrentWorkspaces({...options,workspaces});
   assert.equal(updated.presets[0].tools[0].description,'Updated fixture text.','changed source bytes invalidate the registration memo');
+
+  const overlayFile=join(root,'launcher.patch.yml');
+  const addPreset=id=>[{insert:[{id:'preset-launch',name:'@deepseek-ai/dsh-agent-preset',config:{id,plugins:[]}}]}];
+  await writeFile(overlayFile,yaml.stringify(addPreset('launch-first')));
+  const withFile=await collectCurrentWorkspaces({...options,workspaces,overlayPaths:[overlayFile]});
+  assert.ok(withFile.presets.some(preset=>preset.id==='launch-first'));
+  assert.ok(withFile.coverage.configFiles.includes(overlayFile));
+  await writeFile(overlayFile,yaml.stringify(addPreset('launch-reloaded')));
+  const reloaded=await collectCurrentWorkspaces({...options,workspaces,overlayPaths:[overlayFile]});
+  assert.ok(reloaded.presets.some(preset=>preset.id==='launch-reloaded'));
+  assert.ok(!reloaded.presets.some(preset=>preset.id==='launch-first'));
+  const legacy=await collectCurrentWorkspaces({...options,workspaces,overlays:addPreset('launch-legacy')});
+  assert.ok(legacy.presets.some(preset=>preset.id==='launch-legacy'));
 });

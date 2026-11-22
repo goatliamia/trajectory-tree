@@ -30,21 +30,30 @@ const pressure = {
 };
 
 test('overview requires the Web connection owner before reading the registry', async () => {
-  let handler, admission = { rejection: 401 };
+  let route, legacyAdmissions = 0, admission = { rejection: 401 };
   const disposers = [];
-  const services = { connection: { admit: () => admission }, webServer: { register: route => { handler = route.handler; } },
+  const connection = { admit: () => { legacyAdmissions++; return admission; } };
+  const services = { connection, webServer: { register: value => { route = value; } },
     workspaceRegistry: { list: () => { throw new Error('must not read the registry'); } } };
   apply({ get: key => services[key], effect: run => disposers.push(run()) });
-  const status = async path => {
+  const status = async (path, peer) => {
     const req = Object.assign(new EventEmitter(), { method: 'GET', url: '/analysis-view/' + path, headers: {} });
     const res = Object.assign(new EventEmitter(), { writeHead: code => { res.status = code; }, end: () => {} });
-    await handler(req, res);
+    await route.handler(req, res, peer);
     return res.status;
   };
   try {
+    assert.equal(route.auth, 'required');
     assert.equal(await status('overview'), 401);
-    admission = { peer: { principal: { kind: 'fixture' } } };
+    const peer = kind => ({ principal: { kind }, signal: new AbortController().signal });
+    admission = { peer: peer('share-viewer') };
     assert.equal(await status('overview-data'), 403);
+    admission = { peer: peer('owner') };
+    assert.equal(await status('overview'), 200);
+    assert.equal(await status('overview-data', peer('share-viewer')), 403);
+    assert.equal(await status('overview', peer('owner')), 200);
+    assert.equal(await status('current-context-assets/panel.js', peer('owner')), 200);
+    assert.equal(legacyAdmissions, 3, 'only hosts without an authenticated route peer use legacy admission');
   } finally { disposers.forEach(dispose => dispose?.()); }
 });
 

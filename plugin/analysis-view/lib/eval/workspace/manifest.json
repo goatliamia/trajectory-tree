@@ -51,7 +51,7 @@
     },
     {
       "path": "lib/dsh-current-preset.mjs",
-      "sha256": "102de1f6c0eb98692492f16df612bbaf4e2619bbfa02bc46324522d0f1133392"
+      "sha256": "e42fd3050bd438154e7475745116b625532453272a8a3d61ff29da488892c58f"
     },
     {
       "path": "lib/dsh-skill-catalog.mjs",

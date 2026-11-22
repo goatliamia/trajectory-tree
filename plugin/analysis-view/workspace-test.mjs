@@ -8,6 +8,16 @@ import {summarizeCurrentPreset} from '../../analyzers/preset-statistics.mjs';
 import {buildSkillManagement} from '../../analyzers/preset-skill-management.mjs';
 import {skillWindow,renderSkills} from '../../docs/demo/preset-context/skill-manager.js';
 
+test('both forms of launcher overlay prevent edits to the underlying profile',async()=>{
+  const url=new URL('http://localhost/analysis-view/workspace/api/management/preview');
+  for(const profile of [{overlays:[{id:'example',disabled:true}]},{overlayPaths:['example.yaml']}]){
+    const workspace={profile,manager:()=>assert.fail('management must stop before creating an editor')};
+    let status;
+    await EvalWorkspaceService.prototype.handle.call(workspace,{}, {writeHead:code=>{status=code;},end(){}},url,{});
+    assert.equal(status,409);
+  }
+});
+
 test('published Eval browser modules include every relative dependency',async()=>{
   const root=new URL('./lib/eval/workspace/ui/',import.meta.url),seen=new Set();
   async function visit(url){

@@ -40,7 +40,7 @@ export async function collectCurrentWorkspaces({workspaces=[],...options}) {
   const collect=await createPresetCollector({...options,configurationScope:'global'});
   return {...await collect(),workspaces};
 }
-async function createPresetCollector({home=join(homedir(),'.dsh'),profileRoot=join(home,'profiles','web'),anchor,overlays=[],profile='web',configurationScope='workspace'}={}) {
+async function createPresetCollector({home=join(homedir(),'.dsh'),profileRoot=join(home,'profiles','web'),anchor,overlays=[],overlayPaths=[],profile='web',configurationScope='workspace'}={}) {
 home=resolve(home);profileRoot=resolve(profileRoot);
 anchor ??= createRequire(import.meta.url).resolve('@deepseek-ai/dsh/package.json');
 const sdk=createRequire(anchor);
@@ -54,7 +54,12 @@ for(const name of profileManifest.dsh?.profile?.bundles??[]){
   } catch(error){issues.push({package:name,message:error.message});}
 }
 for(const file of [join(profileRoot,'cordis.patch.yml'),join(home,'cordis.patch.yml')])if(existsSync(file)){files.push(file);layers.push(boot.loadOverlayPatches('context-preview',file));}
-if(overlays.length)layers.push(overlays);
+if(overlayPaths.length){
+  for(const file of overlayPaths){
+    files.push(file);
+    layers.push(boot.loadOverlayPatches('context-preview',file));
+  }
+}else if(overlays.length)layers.push(overlays);
 const entries=boot.composeEntries(layers,message=>issues.push({kind:'patch-diagnostic',message})),declarations=configuredPresets(entries);
 const env={platform:process.platform,profile:true},hostRows=flattenConfiguredRows(entries,'host',env).filter(row=>row.status!=='disabled');
 const defaultRow=hostRows.find(row=>row.name==='@deepseek-ai/dsh-agent-preset-registry'),requestedDefault=defaultRow?.config?.selectedDefault??defaultRow?.config?.default;

@@ -22,7 +22,7 @@ test('official ConfigEditor preserves other expressions, applies through Loader 
   await writeFile(join(dir,'package.json'),JSON.stringify({name:'fixture-profile',private:true,dsh:{profile:{bundles:['fixture']}}}));
   const base=join(dir,'cordis.yml'),patchPath=join(dir,'cordis.patch.yml');await writeFile(base,'[]\n');
   await writeFile(patchPath,'# untouched expression\n- id: first\n  config:\n    value: !!js "process.platform"\n');
-  const profile={dir,home:join(dir,'home'),name:'fixture',patchPath,overlays:[],installAnchor:api.anchor};
+  const profile={dir,home:join(dir,'home'),name:'fixture',patchPath,overlays:[],overlayPaths:[],installAnchor:api.anchor};
   const ctx=await api.boot.boot('fixture',base,api.boot.readProfilePatches('fixture',profile),async ctx=>{ctx.provide('profileContext',profile);await ctx.plugin(ConfigEditor);},pathToFileURL(api.anchor).href);
   t.after(()=>ctx.fiber.dispose());
   const editor=ctx.get('configEditor'),entry=()=>editor.entries().find(e=>e.options.id==='second');

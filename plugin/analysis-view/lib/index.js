@@ -606,7 +606,8 @@ export function apply(ctx, config) {
   ctx.effect(() => webServer.register({
     kind: "prefix",
     path: ROUTE_PATH,
-    handler: async (req, res) => {
+    auth: "required",
+    handler: async (req, res, peer) => {
       const disconnected = new AbortController();
       const disconnect = () => { if (!res.writableFinished) disconnected.abort(abortError()); };
       req.once("aborted", disconnect); res.once("close", disconnect);
@@ -616,13 +617,24 @@ export function apply(ctx, config) {
       };
       try {
         const url = new URL(req.url || "/", "http://localhost");
-        if (url.pathname.startsWith(ROUTE_PATH + '/current-context')) {
-          if (req.method !== 'GET') return send(405, { error: 'method not allowed' });
-          const connection = ctx.get('connection');
-          if (typeof connection?.admit !== 'function') return send(503, { error: 'Web authorization unavailable' });
-          const admission = connection.admit(req);
-          if (admission.peer?.principal.kind !== 'owner') return send(admission.rejection ?? 403, { error: 'Web access required' });
-          const signal = AbortSignal.any([disconnected.signal, admission.peer.signal]);
+        const isCurrentContext = url.pathname.startsWith(ROUTE_PATH + '/current-context');
+        const isWorkspace = url.pathname.startsWith(WORKSPACE_PATH + '/');
+        const isOverview = url.pathname === ROUTE_PATH + '/overview' || url.pathname === ROUTE_PATH + '/overview-data';
+        let signal = disconnected.signal;
+        if (isCurrentContext || isWorkspace || isOverview) {
+          if (isCurrentContext && req.method !== 'GET') return send(405, { error: 'method not allowed' });
+          // DSH 0.2.3 supplies the authenticated peer to the route. Earlier hosts supply only req and res.
+          if (peer === undefined) {
+            const connection = ctx.get('connection');
+            if (typeof connection?.admit !== 'function') return send(503, { error: 'Web authorization unavailable' });
+            const admission = connection.admit(req);
+            if (!admission.peer) return send(admission.rejection ?? 403, { error: 'Web access required' });
+            peer = admission.peer;
+          }
+          if (peer.principal.kind !== 'owner') return send(403, { error: 'Web access required' });
+          signal = AbortSignal.any([disconnected.signal, peer.signal]);
+        }
+        if (isCurrentContext) {
           if (url.pathname.startsWith(ROUTE_PATH + '/current-context-assets/')) {
             const name = url.pathname.slice((ROUTE_PATH + '/current-context-assets/').length);
             if (!CURRENT_CONTEXT_ASSETS.has(name)) return send(404, { error: 'asset not found' });
@@ -639,13 +651,8 @@ export function apply(ctx, config) {
           }
           return send(404, { error: 'not found' });
         }
-        if (url.pathname.startsWith(WORKSPACE_PATH+'/') || url.pathname === ROUTE_PATH + "/overview" || url.pathname === ROUTE_PATH + "/overview-data") {
-          const connection = ctx.get("connection");
-          if (typeof connection?.admit !== "function") return send(503, { error: "Web authorization unavailable" });
-          const admission = connection.admit(req);
-          if (admission.peer?.principal.kind !== "owner") return send(admission.rejection ?? 403, { error: "Web access required" });
-          if(url.pathname.startsWith(WORKSPACE_PATH+'/')){
-            const signal=AbortSignal.any([disconnected.signal,admission.peer.signal]);
+        if (isWorkspace || isOverview) {
+          if (isWorkspace) {
             await workspace.handle(req,res,url,{signal,origin:(req.socket?.encrypted?'https':'http')+'://'+req.headers.host});return;
           }
           if(req.method!=='GET')return send(405,{error:'method not allowed'});
@@ -658,7 +665,6 @@ export function apply(ctx, config) {
           if (!scope) return send(503, { error: "workspace registry unavailable" });
           res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store",
             "x-content-type-options": "nosniff" });
-          const signal = AbortSignal.any([disconnected.signal, admission.peer.signal]);
           for await (const row of overview.stream(scope, signal)) {
             signal.throwIfAborted();
             if (!res.write(JSON.stringify(row) + "\n")) await once(res, "drain", { signal });
