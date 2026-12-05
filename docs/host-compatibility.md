@@ -59,7 +59,7 @@ Interface language and report prose are separate. AI-authored reports follow the
 
 ## Diagnostic changes and verification
 
-The prior code-relations findings about goal-event imports, versioned caching and npm file coverage are covered by the existing native regression tests. The remaining eager turn-row work in portable inspection is now lazy and shared within each query. The analyzer's native comparison harness was rerun against the prior source: all 264 complete JSON responses matched; 126 scenarios used fewer filter predicates, with no callback-count regression. This is a synchronous work-count comparison, not a wall-clock performance claim.
+The prior findings about goal-event imports, versioned caching and npm file coverage are covered by the existing native regression tests. The remaining eager turn-row work in portable inspection is now lazy and shared within each query. The analyzer's native comparison harness was rerun against the prior source: all 264 complete JSON responses matched; 126 scenarios used fewer filter predicates, with no callback-count regression. This is a synchronous work-count comparison, not a wall-clock performance claim.
 
 Portable inspection now accepts `samples: false` for compact summary rows. It preserves statistics and frozen-cut read pointers, and cursor continuation retains the selection. Data-format output retains its original data contract.
 

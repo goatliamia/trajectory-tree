@@ -22,9 +22,9 @@ Antigravity 另提供[上下文与用量前端插件](../plugin/antigravity/READ
 | 加载项管理 | 右侧抽屉汇总 Skill 使用情况，按预设独立停用与恢复；工具、插件明确作用范围与缓存影响 | [交互与原生路径](capability-management.md) · [可撤回覆盖](capability-management.md#可撤回覆盖与原生清理) · [策略组件](../plugin/analysis-view/lib/skill-policy.js) |
 | 报告 | 从 Eval 同切点指标组织结论、交叉分布、证据流程图与构成图，装配为独立 HTML | [写作规范](../report/WRITING.md) · [组件与绑定](../report/AUTHORING.md) · [流程图](../report/flow.mjs) · [编写流程](report-authoring-workflow.md) · [渲染入口](../scripts/trajectory-report.mjs) |
 | 代码状态 | 当前模块、依赖、复杂度与本轮代码复核 | [代码状态](code-status.md) · [扫描与处理](code-scan-review.md) · [生成脚本](../scripts/code-status.mjs) |
-| 测试与分发 | 检查关系、记录覆盖、浏览器交互及真实归档包入口 | [关系与回归](relation-ci.md) · [验收语料](../experiments/README.md#任务验收-eval) · [包验收](../scripts/test-trajectory-packages.mjs) |
+| 测试与分发 | 检查记录覆盖、浏览器交互及真实归档包入口 | [验收语料](../experiments/README.md#任务验收-eval) · [包验收](../scripts/test-trajectory-packages.mjs) |
 
-[代码语义地图](code-map.md)记录入口、数据流和 CR 观察到的源码依赖。维护目标见[路线图](ROADMAP.md)，早期草案、探针与实验结果见[历史归档](archive/README.md)。
+[代码语义地图](code-map.md)记录入口、数据流和源码依赖。维护目标见[路线图](ROADMAP.md)，早期草案、探针与实验结果见[历史归档](archive/README.md)。
 
 前端研究：[Eval 首次上下文装填](demo/context-loading/README.md)当前试验极简明亮的连续缩放矩阵，固定空间布局，支持鼠标锚点缩放、拖动平移、双击聚焦和原位正文阅读，沿用搜索与完整原文入口。静态配置计量与会话装填时序保持不同口径。含会话正文的独立 HTML 只生成于本机 `.dsh/context-light-demos/`；旧矩阵回放与对照方案保留，尚未替换正式页面。
 

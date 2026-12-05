@@ -13,8 +13,6 @@
 <p align="center"><code>DSH</code> &nbsp; <code>Pi</code> &nbsp; <code>Codex</code> &nbsp; <code>Claude Code</code></p>
 <p align="center"><a href="#antigravity"><code>Antigravity · 上下文侧栏</code></a></p>
 
-开发与审查：[PR 关系诊断与原生回归](docs/relation-ci.md)。
-
 > 截图使用独立的 DSH 示例配置和公开合成对话。图中的模型名称、用量和速度用于演示。[素材与复现](docs/media/README.md)
 
 ## 轨迹树

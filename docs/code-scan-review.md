@@ -60,10 +60,6 @@ V1 冻结输入与历史输出保持原样。迁移检查保留检测计数、�
 
 当前依赖数字是所选编译上下文中的文件值引用。指向 Node 内建库、宿主 SDK 或未纳入来源的模块请求，继续保留边界说明，不按缺陷数统计。程序调用名称的词法检查另行核对手写模块；真实宿主、浏览器和打包路径由对应回归验证。
 
-复跑：
-
-```sh
-node scripts/code-status.mjs --engine ../code-relations --refresh
-```
+复跑：`node scripts/code-status.mjs --engine <engine-root> --refresh`。关系引擎不在仓库内，路径由维护者本地提供。
 
 详细来源哈希、每批结果与复核记录保存在本机 `.dsh/code-status/`，不随包分发。

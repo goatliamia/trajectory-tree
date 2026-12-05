@@ -64,10 +64,10 @@ node scripts/trajectory-query.mjs --host codex --file /absolute/snapshot.json --
 ```toml
 [mcp_servers.trajectory_commands]
 command = "node"
-args = ["C:/path/to/trajectory-tree/plugin/portable-tools/mcp.mjs", "--commands", "--host", "codex", "--cr-root", "C:/path/to/code-relations"]
+args = ["C:/path/to/trajectory-tree/plugin/portable-tools/mcp.mjs", "--commands", "--host", "codex", "--cr-root", "C:/path/to/relation-engine"]
 ```
 
-CLI 和 CR 配置见[命令诊断入口](../../docs/host-entrypoints.md#命令诊断)。
+CLI 和命令诊断配置见[命令诊断入口](../../docs/host-entrypoints.md#命令诊断)。
 
 ## Claude Code
 

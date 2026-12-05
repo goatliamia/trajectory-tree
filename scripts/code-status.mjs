@@ -381,7 +381,7 @@ function render({ snapshot, selfChecked }, report) {
   lines.push('- 分析只读源码，不执行项目代码。');
   lines.push('');
   lines.push('复跑：', '');
-  lines.push(`${FENCE}sh`, 'node scripts/code-status.mjs --engine ../code-relations', FENCE, '');
+  lines.push(`${FENCE}sh`, 'node scripts/code-status.mjs --engine <engine-root>', FENCE, '');
   lines.push('本页是显式运行脚本得到的固定快照，不在 Eval 打开或宿主启动时扫描。', '');
   return lines.join('\n');
 }
@@ -389,10 +389,10 @@ function render({ snapshot, selfChecked }, report) {
 function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {
-    process.stdout.write('node scripts/code-status.mjs --engine <code-relations> [--repo .] [--python <exe>] [--out docs/code-status.md] [--refresh]\n');
+    process.stdout.write('node scripts/code-status.mjs --engine <engine-root> [--repo .] [--python <exe>] [--out docs/code-status.md] [--refresh]\n');
     return;
   }
-  if (!options.engine) throw new Error('需要 --engine 指向 code-relations 仓库');
+  if (!options.engine) throw new Error('需要 --engine 指向关系引擎仓库');
   options.engine=resolve(options.engine);
   if(options.typescript)options.typescript=resolve(options.typescript);
 

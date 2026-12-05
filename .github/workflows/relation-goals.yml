@@ -1,4 +1,14 @@
-name: Relation diagnostics
+name: CR analysis
+
+# Read-only analysis of the candidate PR. The trusted base revision is checked
+# out; the pinned engine reads the candidate as Git blobs and exported files.
+# Neither job executes project scripts, installs project dependencies, or runs
+# project code with repository secrets.
+#
+# The relation job needs `pull_request_target` because the engine repository is
+# private. Public repositories block that event by default since 2026-12-02; the
+# repository Actions policy `allow-relational-pr-analysis` scopes the exception
+# to this workflow file.
 
 on:
   pull_request_target:
@@ -11,30 +21,28 @@ permissions:
   contents: read
 
 concurrency:
-  group: relation-diagnostics-${{ github.event.pull_request.number || github.ref }}
+  group: cr-analysis-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  diagnose:
-    name: Compare declared source guarantees
+  goals:
+    name: Declared source goals
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     permissions:
       contents: read
       statuses: write
     steps:
-      # Only the trusted base is checked out. Candidate source is read as Git
-      # blobs by the pinned engine; no PR scripts or dependencies run here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: source
           fetch-depth: 0
           persist-credentials: false
-      - name: Check out the pinned analysis engine
+      - name: Check out the pinned relation engine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: goatliamia/code-relations
-          ref: 491362c1015a6fee9f07bbb0dc26084a3eb67aad
+          ref: 66c0454667ae87eb22fab3e818ab9e2b1651ffa6
           path: engine
           ssh-key: ${{ secrets.RELATIONS_ENGINE_READ_KEY }}
           persist-credentials: false
@@ -48,27 +56,120 @@ jobs:
       - name: Install the pinned compiler
         working-directory: engine
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Compare the actual integration source
-        id: goals
+      - name: Compare declared goals at the integration boundary
+        id: compare
         env:
           PYTHONUTF8: '1'
-        run: python engine/tools/project_ci.py --repo source --event "$GITHUB_EVENT_PATH" --adopt-policy --out output/pr-goals.json --summary "$GITHUB_STEP_SUMMARY"
+        run: >-
+          python engine/tools/project_ci.py
+          --repo source
+          --event "$GITHUB_EVENT_PATH"
+          --demand
+          --out output/pr-goals.json
+          --summary "$GITHUB_STEP_SUMMARY"
       - name: Attach the result to the candidate commit
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          CHECK_OUTCOME: ${{ steps.goals.outcome }}
+          CHECK_OUTCOME: ${{ steps.compare.outcome }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           state=failure
           if [ "$CHECK_OUTCOME" = success ]; then state=success; fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SOURCE_SHA" -f state="$state" -f context='relations/diagnostics' -f description='Declared source guarantees and observation coverage' -f target_url="$RUN_URL"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SOURCE_SHA" \
+            -f state="$state" \
+            -f context='cr/declared-goals' \
+            -f description='Declared source goals and observation coverage' \
+            -f target_url="$RUN_URL"
       - name: Retain goal responses
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: relation-diagnostics
+          name: cr-goals
           path: output/pr-goals.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  metrics:
+    name: Code impact metrics
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the pinned analysis engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: goatliamia/code-relations
+          ref: 66c0454667ae87eb22fab3e818ab9e2b1651ffa6
+          path: engine
+          ssh-key: ${{ secrets.RELATIONS_ENGINE_READ_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install the pinned compiler
+        working-directory: engine
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Export the candidate source as plain files
+        id: snapshot
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request_target" ]; then
+            git -C source fetch --no-tags origin "refs/pull/${{ github.event.pull_request.number }}/merge"
+            head="$(git -C source rev-parse FETCH_HEAD^2)"
+          else
+            head="$(git -C source rev-parse HEAD)"
+          fi
+          mkdir -p work/head output
+          git -C source archive "$head" | tar -x -C work/head
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+      - name: Measure complexity and dependency impact
+        env:
+          PYTHONUTF8: '1'
+          PYTHONPATH: engine
+        run: >-
+          python -m code_relations ts-metrics work/head
+          --metric cyclomatic
+          --typescript engine/node_modules/typescript/lib/typescript.js
+          --sort cyclomatic
+          --limit 30
+          --json
+          --out output/metrics.json
+      - name: Summarize the measurement
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+
+          path = Path("output/metrics.json")
+          if not path.is_file():
+              print("## Code impact metrics\n\nNo measurement was produced.")
+              raise SystemExit(0)
+          data = json.loads(path.read_text(encoding="utf-8"))
+          files = sorted(data.get("files", []), key=lambda row: row.get("observed_cyclomatic_sum", 0), reverse=True)
+          print("## Code impact metrics")
+          print()
+          print(f"Candidate: `${{ steps.snapshot.outputs.head }}`")
+          print()
+          print("| File | Cyclomatic sum | Units |")
+          print("| --- | ---: | ---: |")
+          for row in files[:12]:
+              print(f"| `{row['file']}` | {row.get('observed_cyclomatic_sum', 0)} | {row.get('units', 0)} |")
+          PY
+      - name: Retain the measurement
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cr-metrics
+          path: output/metrics.json
           if-no-files-found: warn
           retention-days: 14
