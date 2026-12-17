@@ -21,6 +21,8 @@ report/out/
 /.dsh/skills/trace-analysis/references/*
 !/.dsh/skills/trace-analysis/references/*.md
 dsh-spill-*/
+.trajectory-tree/
+target/
 *.tmp
 *.sqlite
 *.sqlite-*
