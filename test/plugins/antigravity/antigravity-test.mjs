@@ -5,8 +5,8 @@ import { join, dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { decodeRequest } from '../../../analyzers/antigravity-records.mjs';
-import { projectContext, listConversations, buildConversationSnapshot } from '../../../analyzers/antigravity-store.mjs';
+import { decodeRequest, requestRoute } from '../../../analyzers/antigravity-records.mjs';
+import { projectContext, listConversations, buildConversationSnapshot, findAppDataDirs } from '../../../analyzers/antigravity-store.mjs';
 import { createContextApi } from '../../../plugin/antigravity/sidecars/context_board/main.mjs';
 import { summarizeUsage } from '../../../plugin/antigravity/sidecars/context_board/usage-data.mjs';
 import { installAntigravity, INSTALL_FILES } from '../../../scripts/install-antigravity.mjs';
@@ -455,4 +455,46 @@ test('transcript-only cache observations preserve missing usage, tool declaratio
   assert.deepEqual(data.cacheCompaction.drops, []);
   assert.equal(data.whole.tools.find(tool => tool.name === 'read_file').unknown, 1);
   assert.equal(data.whole.timing.steps.measured, 0);
+});
+
+test('XHigh, Minimal and slug-only records normalize into one model family column without splitting Neon or Hydrogen', () => {
+  assert.deepEqual(requestRoute('Gemini 4 Neon (XHigh)', 'gemini-4-neon'), {
+    mode: '超高强度', role: '', modelName: 'Gemini 4 Neon', label: 'Gemini 4 Neon',
+  });
+  assert.deepEqual(requestRoute('Gemini 4 Neon (XHigh)', null), {
+    mode: '超高强度', role: '', modelName: 'Gemini 4 Neon', label: 'Gemini 4 Neon',
+  });
+  assert.deepEqual(requestRoute('Gemini 4 Hydrogen (Minimal)', 'gemini-4-hydrogen'), {
+    mode: '极低强度', role: '', modelName: 'Gemini 4 Hydrogen', label: 'Gemini 4 Hydrogen',
+  });
+  assert.deepEqual(requestRoute('Auto', 'gemini-4-neon-control'), {
+    mode: 'Auto', role: '', modelName: 'Gemini 4 Neon', label: 'Gemini 4 Neon',
+  });
+  const records = [
+    ['Gemini 4 Neon (XHigh)', 'gemini-4-neon', 500],
+    ['Gemini 4 Neon (XHigh)', null, 50],
+    ['Gemini 4 Neon (High)', 'gemini-4-neon-control', 150],
+    ['Gemini 4 Hydrogen (XHigh)', 'gemini-4-hydrogen', 100],
+    ['Gemini 4 Hydrogen (High)', 'gemini-4-hydrogen', 200],
+  ].map(([mode, responseModel, outputTokens]) => ({ mode, responseModel, outputTokens }));
+  const summary = summarizeUsage([{ id: 'one', title: 'One', parents: [], records }], '', { group: 'mode' }).conversations[0];
+  assert.deepEqual(summary.modelUsage.map(m => [m.name, m.totalTokens, m.modes.map(x => x.name)]), [
+    ['Gemini 4 Neon', 700, ['超高强度', '高强度']],
+    ['Gemini 4 Hydrogen', 300, ['超高强度', '高强度']],
+  ]);
+});
+
+test('findAppDataDirs unions active sidecar root with discovered ~/.gemini profiles while honoring explicit sandbox override', t => {
+  const home = mkdtempSync(join(tmpdir(), 'trajectory-agy-home-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const primary = join(home, '.gemini', 'antigravity');
+  const secondary = join(home, '.gemini', 'antigravity-insiders');
+  mkdirSync(join(primary, 'sidecar_data', 'context_board'), { recursive: true });
+  mkdirSync(join(primary, 'conversations'), { recursive: true });
+  mkdirSync(join(secondary, 'brain'), { recursive: true });
+  assert.deepEqual(findAppDataDirs({ ANTIGRAVITY_APP_DATA_DIR: primary }, home), [primary]);
+  assert.deepEqual(
+    findAppDataDirs({ ANTIGRAVITY_EXECUTABLE_DATA_DIR: join(primary, 'sidecar_data', 'context_board') }, home),
+    [primary, secondary]
+  );
 });

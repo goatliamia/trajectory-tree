@@ -799,7 +799,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .mode-matrix { width: 100%; border-collapse: separate; border-spacing: 3px 4px; font-variant-numeric: tabular-nums; }
 .mode-matrix th, .mode-matrix td { padding: 0; font-weight: 400; }
 .mode-matrix thead th { padding: 4px 4px 6px; font: 500 11px/1.35 var(--sw-font); color: var(--sw-fg-muted); }
-.mode-matrix .model-head { min-width:88px; max-width:240px; overflow-wrap:anywhere; color:var(--sw-fg); }
+.mode-matrix .model-head { min-width:96px; max-width:240px; overflow-wrap:break-word; word-break:normal; color:var(--sw-fg); }
 .mode-matrix .matrix-modes th { min-width:66px; text-align:center; font-size:10px; border-top:1px solid var(--sw-border); }
 .mode-matrix th[scope="row"], .mode-matrix thead tr:first-child > th:first-child { text-align: left; padding-inline-start: 0; }
 .mode-matrix .chat-heading { position: sticky; left: 0; z-index: 1; width: 25%; min-width: 118px; padding-right: 10px; background: var(--sw-bg); }

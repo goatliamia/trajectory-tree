@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { createReadStream, existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setImmediate as yieldToHost } from 'node:timers/promises';
-import { conversationVersion, listConversations, transcriptRoute, transcriptTokens } from './native/context-data.mjs';
+import { conversationCatalog, conversationVersion, listConversations, transcriptRoute, transcriptTokens } from './native/context-data.mjs';
 import { outputRate, readUsageRecords, requestRoute } from './native/request-records.mjs';
+
+export { conversationCatalog };
 
 const tokenKeys = ['inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens'];
 
@@ -44,44 +46,6 @@ async function loadConversation(entry) {
     catch { retry = true; }
   }
   return { records: [], parents: [], source: retry ? 'unavailable' : 'empty', retry };
-}
-
-export async function conversationCatalog(dirs) {
-  const { DatabaseSync } = await import('node:sqlite');
-  const titles = new Map();
-  for (const dir of dirs) {
-    const path = join(dir, 'conversation_summaries.db');
-    if (!existsSync(path)) continue;
-    let db;
-    try {
-      db = new DatabaseSync(path, { readOnly: true });
-      const columns = new Set(db.prepare('PRAGMA table_info(conversation_summaries)').all().map(r => r.name));
-      const extra = ['project_id', 'workspace_uris', 'parent_conversation_id'].filter(key => columns.has(key));
-      const names = new Map();
-      for (const row of db.prepare('SELECT ' + ['conversation_id','substr(title,1,160) AS title',...extra].join(',') + ' FROM conversation_summaries').iterate()) {
-        let workspace = '';
-        try { workspace = JSON.parse(row.workspace_uris || '[]')[0] || ''; } catch {}
-        const project = row.project_id || workspace;
-        if (project && !names.has(project)) {
-          let label;
-          if (/^[a-f0-9-]{36}$/i.test(row.project_id || '')) {
-            try { label = JSON.parse(readFileSync(join(dirname(dir),'config/projects',row.project_id + '.json'),'utf8')).name; } catch {}
-          }
-          try { label ||= basename(decodeURIComponent(new URL(workspace).pathname)); } catch {}
-          names.set(project, label || project);
-        }
-        titles.set(join(dir, row.conversation_id), {title: row.title || '', project, projectName: names.get(project), parent:row.parent_conversation_id || ''});
-      }
-      if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_parents'").get()) {
-        for (const row of db.prepare('SELECT conversation_id,parent_id FROM conversation_parents').iterate()) {
-          const key = join(dir,row.conversation_id), info = titles.get(key) || {};
-          if (!info.parent) titles.set(key,{ ...info, parent:row.parent_id });
-        }
-      }
-    } catch { /* Older or busy title indices can still show short conversation IDs. */ }
-    finally { db?.close(); }
-  }
-  return titles;
 }
 
 // A fork can contain a byte-for-byte copy of its parent's requests. Attribute a
@@ -128,7 +92,7 @@ function metrics(c) {
 }
 
 const modeName = row => (Object.hasOwn(row, 'mode') ? row.mode : row.model) || '未记录模式';
-const orderedModes = ['协作','高强度','中强度','低强度'];
+const orderedModes = ['协作', '超高强度', '高强度', '中强度', '低强度', '极低强度'];
 function compareMode(a,b) {
   const rank = value => orderedModes.includes(value) ? orderedModes.indexOf(value) : orderedModes.length;
   return rank(a) - rank(b) || a.localeCompare(b);

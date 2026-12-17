@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { CONTEXT_CATEGORIES } from './categories.mjs';
 import { outputRate, readRequests, requestRoute } from './request-records.mjs';
 import { toolVisualFamily } from './tool-behavior.mjs';
@@ -15,13 +15,112 @@ const stamp = path => {
   catch { return wal ? 'no-wal' : 'missing'; }
 };
 
-export function findAppDataDirs(env = process.env, home = homedir()) {
-  if (env.ANTIGRAVITY_APP_DATA_DIR) return [env.ANTIGRAVITY_APP_DATA_DIR];
+export function findAppDataDirs(env = process.env, home = homedir(), { includeAllProfiles = false } = {}) {
+  if (env.ANTIGRAVITY_APP_DATA_DIR && !includeAllProfiles) return [env.ANTIGRAVITY_APP_DATA_DIR];
+  const out = [];
+  const seen = new Set();
+  const pushDir = dir => {
+    if (!dir) return;
+    const key = process.platform === 'win32' ? resolve(dir).toLowerCase() : resolve(dir);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(dir);
+    }
+  };
+  if (env.ANTIGRAVITY_APP_DATA_DIR) pushDir(env.ANTIGRAVITY_APP_DATA_DIR);
   for (let d = env.ANTIGRAVITY_EXECUTABLE_DATA_DIR; d && d !== dirname(d); d = dirname(d)) {
-    if (basename(d) === 'sidecar_data') return [dirname(d)];
+    if (basename(d) === 'sidecar_data') { pushDir(dirname(d)); break; }
   }
-  return readDir(join(home, '.gemini')).sort().map(name => join(home, '.gemini', name))
-    .filter(p => existsSync(join(p, 'brain')) || existsSync(join(p, 'conversations')));
+  for (const name of readDir(join(home, '.gemini')).sort()) {
+    const candidate = join(home, '.gemini', name);
+    if (existsSync(join(candidate, 'brain')) || existsSync(join(candidate, 'conversations'))) {
+      pushDir(candidate);
+    }
+  }
+  return out;
+}
+
+export async function conversationCatalog(dirs = findAppDataDirs()) {
+  const { DatabaseSync } = await import('node:sqlite');
+  const titles = new Map();
+  for (const dir of dirs) {
+    const path = join(dir, 'conversation_summaries.db');
+    if (!existsSync(path)) continue;
+    let db;
+    try {
+      db = new DatabaseSync(path, { readOnly: true });
+      const columns = new Set(db.prepare('PRAGMA table_info(conversation_summaries)').all().map(r => r.name));
+      const extra = ['project_id', 'workspace_uris', 'parent_conversation_id', 'agent_name', 'created_at', 'modified_at'].filter(key => columns.has(key));
+      const names = new Map();
+      for (const row of db.prepare('SELECT ' + ['conversation_id', 'substr(title,1,160) AS title', ...extra].join(',') + ' FROM conversation_summaries').iterate()) {
+        let workspace = '';
+        try { workspace = JSON.parse(row.workspace_uris || '[]')[0] || ''; } catch {}
+        const project = row.project_id || workspace;
+        if (project && !names.has(project)) {
+          let label;
+          if (/^[a-f0-9-]{36}$/i.test(row.project_id || '')) {
+            try { label = JSON.parse(readFileSync(join(dirname(dir), 'config/projects', row.project_id + '.json'), 'utf8')).name; } catch {}
+          }
+          try { label ||= basename(decodeURIComponent(new URL(workspace).pathname)); } catch {}
+          names.set(project, label || project);
+        }
+        titles.set(join(dir, row.conversation_id), {
+          title: row.title || '',
+          project,
+          workspace,
+          projectName: names.get(project),
+          parent: row.parent_conversation_id || '',
+          agentName: row.agent_name || '',
+          createdAt: row.created_at ? Date.parse(row.created_at) || null : null,
+          modifiedAt: row.modified_at ? Date.parse(row.modified_at) || null : null,
+        });
+      }
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_parents'").get()) {
+        for (const row of db.prepare('SELECT conversation_id,parent_id FROM conversation_parents').iterate()) {
+          const key = join(dir, row.conversation_id), info = titles.get(key) || {};
+          if (!info.parent) titles.set(key, { ...info, parent: row.parent_id });
+        }
+      }
+    } catch { /* Older or busy title indices fall back to short conversation IDs. */ }
+    finally { db?.close(); }
+  }
+  return titles;
+}
+
+export async function searchConversationSummaries(dirs = findAppDataDirs(), query = '', { limit = 25 } = {}) {
+  const trimmed = typeof query === 'string' ? query.trim() : '';
+  if (!trimmed) return [];
+  const tokens = trimmed.split(/\s+/).map(part => part.replace(/["*^():]/g, '')).filter(Boolean);
+  if (!tokens.length) return [];
+  const ftsQuery = tokens.map(token => `"${token}"*`).join(' AND ');
+  const { DatabaseSync } = await import('node:sqlite');
+  const matches = new Map();
+  for (const dir of dirs) {
+    const path = join(dir, 'conversation_summaries.db');
+    if (!existsSync(path)) continue;
+    let db;
+    try {
+      db = new DatabaseSync(path, { readOnly: true });
+      const hasFts = db.prepare("SELECT 1 FROM sqlite_master WHERE name='conversations_fts'").get();
+      if (!hasFts) continue;
+      const rows = db.prepare(
+        'SELECT conversation_id, substr(title, 1, 160) AS title, snippet(conversations_fts, -1, "[", "]", "…", 18) AS excerpt ' +
+        'FROM conversations_fts WHERE conversations_fts MATCH ? LIMIT ?'
+      ).all(ftsQuery, Math.max(1, Math.min(200, limit)));
+      for (const row of rows) {
+        if (row?.conversation_id && !matches.has(row.conversation_id)) {
+          matches.set(row.conversation_id, {
+            id: row.conversation_id,
+            appData: dir,
+            title: row.title || '',
+            excerpt: row.excerpt || '',
+          });
+        }
+      }
+    } catch { /* FTS5 unavailable or busy; caller falls back to metadata matching. */ }
+    finally { db?.close(); }
+  }
+  return [...matches.values()].slice(0, limit);
 }
 
 export function listConversations(dirs = findAppDataDirs()) {

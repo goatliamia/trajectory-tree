@@ -92,22 +92,61 @@ export function outputRate(tokens, seconds) {
   return Number.isFinite(tokens) && tokens >= 0 && Number.isFinite(seconds) && seconds > 0 ? tokens / seconds : null;
 }
 
+const intensities = new Map([
+  ['xhigh', '超高强度'],
+  ['extra high', '超高强度'],
+  ['max', '超高强度'],
+  ['high', '高强度'],
+  ['medium', '中强度'],
+  ['low', '低强度'],
+  ['minimal', '极低强度'],
+]);
+
+const KNOWN_MODEL_FAMILIES = [
+  [/^gemini[-_\s]+4[-_\s]+neon(?:\b|[-_])/i, 'Gemini 4 Neon'],
+  [/^gemini[-_\s]+4[-_\s]+hydrogen(?:\b|[-_])/i, 'Gemini 4 Hydrogen'],
+  [/^gemini[-_\s]+4[-_\s]+carbon(?:\b|[-_])/i, 'Gemini 4 Carbon'],
+  [/^claude[-_\s]+opus[-_\s]+5(?:[.-_\s]+5)?(?:\b|[-_])/i, 'Claude Opus 5.5'],
+  [/^claude[-_\s]+sonnet[-_\s]+5(?:[.-_\s]+5)?(?:\b|[-_])/i, 'Claude Sonnet 5.5'],
+  [/^claude[-_\s]+opus[-_\s]+4(?:[.-_\s]+6)?(?:\b|[-_])/i, 'Claude Opus 4.6'],
+  [/^claude[-_\s]+sonnet[-_\s]+4(?:[.-_\s]+6)?(?:\b|[-_])/i, 'Claude Sonnet 4.6'],
+];
+
+const MODE_ONLY_RE = /^(?:auto|automatic|orchestrator|xhigh|extra\s+high|max|high|medium|low|minimal|未记录模式|自动|协作|超高强度|高强度|中强度|低强度|极低强度)$/i;
+
+export function canonicalModelFamily(value) {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (!trimmed || MODE_ONLY_RE.test(trimmed)) return '';
+  for (const [pattern, canonical] of KNOWN_MODEL_FAMILIES) {
+    if (pattern.test(trimmed)) return canonical;
+  }
+  return trimmed;
+}
+
 // Host display names can describe either a selected intensity or a role within one coordinated run.
 export function requestRoute(displayName, responseModel) {
   const raw = displayName?.trim() || '';
   const parts = /^(.+?)\s+\(([^()]+)\)$/.exec(raw);
-  const family = parts?.[1], variant = parts?.[2];
+  const family = parts?.[1]?.trim(), variant = parts?.[2]?.trim();
   if (family === 'Orchestrator' || variant === 'Orchestrator') {
     const role = /(?:^|-)worker(?:-|$)/i.test(responseModel || '') ? '执行'
       : /(?:^|-)orchestrator(?:-|$)/i.test(responseModel || '') ? '调度' : '';
-    const modelName = family === 'Orchestrator' ? variant : family;
+    const picked = family === 'Orchestrator' ? variant : family;
+    const modelName = canonicalModelFamily(picked) || canonicalModelFamily(responseModel) || picked || '未记录模型';
     return { mode: '协作', role, modelName, label: [role || '角色未记录', modelName].filter(Boolean).join(' · ') };
   }
-  const intensity = intensities.get(variant);
-  const modelName = intensity ? family : responseModel?.trim() || (raw && !/^(?:auto|automatic|orchestrator|high|medium|low|未记录模式|自动)$/i.test(raw) ? raw : '未记录模型');
-  return { mode: intensity || raw || '未记录模式', role: '', modelName, label: modelName };
+  const intensity = variant ? intensities.get(variant.toLowerCase()) : undefined;
+  const rawIntensity = !parts && raw ? intensities.get(raw.toLowerCase()) : undefined;
+  const fromDisplay = intensity ? canonicalModelFamily(family) : (!parts ? canonicalModelFamily(raw) : '');
+  const fromResponse = canonicalModelFamily(responseModel);
+  const modelName = fromDisplay || fromResponse || (intensity ? family : '') || '未记录模型';
+  return {
+    mode: intensity || rawIntensity || raw || '未记录模式',
+    role: '',
+    modelName,
+    label: modelName,
+  };
 }
-const intensities = new Map([['High','高强度'],['Medium','中强度'],['Low','低强度']]);
 
 function timestampMs(message, key) {
   const ts = first(message, key), sec = number(ts, 1, null);
