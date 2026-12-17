@@ -2,6 +2,10 @@
   "schema": 1,
   "sources": [
     {
+      "path": "analyzers/context-diagnosis.mjs",
+      "sha256": "3201aa1600e3751b95c89df91542598862b20658a354ea027736983d069a5e92"
+    },
+    {
       "path": "analyzers/context-overlap.mjs",
       "sha256": "f43b02c1e5d2430a8d2fac12491a948c42d3fb33f2409f335987639a484bea19"
     },
@@ -10,8 +14,28 @@
       "sha256": "83324e907eb2bf9d0b66ac3519675c697435ab7151d88cc0f7ecf25b7e9ea13b"
     },
     {
+      "path": "analyzers/dsh-current-preset.mjs",
+      "sha256": "99e143214a229147572909e8750bcbe190aca383d71b5588a3a20adda0f06253"
+    },
+    {
+      "path": "analyzers/dsh-management-config.mjs",
+      "sha256": "336688f802cbf472074621afb59508b24f2e1f5141178c3c4e2f9a8426327857"
+    },
+    {
+      "path": "analyzers/dsh-management-http.mjs",
+      "sha256": "e20ae100fc8b89819634e960455bdf489c3b6102cb57f0fd484e1cc04fc3a984"
+    },
+    {
+      "path": "analyzers/dsh-management.mjs",
+      "sha256": "d68a929880f607f6e9b0bab31cea4cfa8bd31a7ce91423c210752e3b8480e685"
+    },
+    {
+      "path": "analyzers/dsh-skill-catalog.mjs",
+      "sha256": "9f1f88df1f949e086cbd0aa26f0cbd2af6da3e96b1e6021ccd85c9aba46cc433"
+    },
+    {
       "path": "analyzers/eval-insights.mjs",
-      "sha256": "a044ce980412a1e038d7548ccdad934452778d9157b9f6122fbf983127af155d"
+      "sha256": "ad4189b7f021c2e9ef25ce5173b0e2881ad3623f774b91311c651eca3530107c"
     },
     {
       "path": "analyzers/preset-context.mjs",
@@ -26,8 +50,16 @@
       "sha256": "1d9364c7e67db83d5ca0810eb46d9b2e66b8cc67e3f1bfc2b75756c6ce4bf24f"
     },
     {
+      "path": "analyzers/preset-source-inventory.mjs",
+      "sha256": "c45ff4963da7ff61b83c7b8b9a9ada8cef4bf474e191c7c817798a263d792209"
+    },
+    {
       "path": "analyzers/preset-statistics.mjs",
       "sha256": "2c20849aa3cf111bab11818e1884ab5b462ac294e36691b15842431e8acba80d"
+    },
+    {
+      "path": "analyzers/read-dsh-bundles.mjs",
+      "sha256": "3e0c5e256cea0829a9f7c74cc2601365bac8f61e953a1d2bee727e99edd1f3b1"
     },
     {
       "path": "analyzers/skill-description-candidates.mjs",
@@ -46,20 +78,16 @@
       "sha256": "754cf9ab17a76c1a523f10b1da4dd63347775eef053fe24ba5a9a87ce7e27eac"
     },
     {
-      "path": "lib/context-diagnosis.mjs",
-      "sha256": "eaec30b8b15f83ca9543896ba329e5014ae1e4722621b0a4a54326efd8eaea6a"
-    },
-    {
-      "path": "lib/dsh-current-preset.mjs",
-      "sha256": "e42fd3050bd438154e7475745116b625532453272a8a3d61ff29da488892c58f"
-    },
-    {
-      "path": "lib/dsh-skill-catalog.mjs",
-      "sha256": "7e1696d6b774c49e10bc87c4ea6a075b68d20e5ef18e5d224747cddab318cab4"
-    },
-    {
       "path": "lib/lifecycle-observation.mjs",
       "sha256": "fa3f064bbcd722649e0d029d3ea9f07701dc4821534101bef9b4448eeb9767bd"
+    },
+    {
+      "path": "lib/skill-policy-core.mjs",
+      "sha256": "bed93e1a8266ea3f89cd20c5a5b956f00abfddca49ab4acba6e2e2e3a8c96f47"
+    },
+    {
+      "path": "lib/tool-attribution.mjs",
+      "sha256": "242a51bc7ee56b424a6df0c316b7e64a842255f78c93e24780cff583928f73f0"
     },
     {
       "path": "plugin/analysis-view/lib/eval/diagnostic-rules.mjs",
@@ -68,34 +96,6 @@
     {
       "path": "plugin/analysis-view/lib/eval/findings.mjs",
       "sha256": "6b3cbb5738efee1814cab3c9d371c33832517a8906fdcc945036176d5eb4de6d"
-    },
-    {
-      "path": "plugin/analysis-view/lib/skill-policy.js",
-      "sha256": "7eae6c7b6965020833cd3011590478dd28202ae5b71c1421820ea1f4750e02c8"
-    },
-    {
-      "path": "plugin/analysis-view/lib/trace/shared/tool-attribution.mjs",
-      "sha256": "242a51bc7ee56b424a6df0c316b7e64a842255f78c93e24780cff583928f73f0"
-    },
-    {
-      "path": "scripts/dsh-management-config.mjs",
-      "sha256": "4f10ef2aba294114655c8263f9c6f11e5afc735511a35f9ccfb1df46a3a43a65"
-    },
-    {
-      "path": "scripts/dsh-management-http.mjs",
-      "sha256": "e20ae100fc8b89819634e960455bdf489c3b6102cb57f0fd484e1cc04fc3a984"
-    },
-    {
-      "path": "scripts/dsh-management.mjs",
-      "sha256": "10ed509862a565cc86244a5dd67a34e3230f1d0b8d30a77f72bbc379757b5671"
-    },
-    {
-      "path": "scripts/preset-source-inventory.mjs",
-      "sha256": "54d46d13c832fe442b2d0d1ba7ce3ca00e75582c4e828fffbb7b560736e49057"
-    },
-    {
-      "path": "scripts/read-dsh-bundles.mjs",
-      "sha256": "faac4cfe4b782613a47e77fedd6e5a2e119fae6eaff9ee572f765390d2f75417"
     }
   ]
 }

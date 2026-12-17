@@ -6,8 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import { commandBatchLimit } from '../analyzers/cr-pwsh.mjs';
 import { normalizeLocale } from '../lib/i18n.mjs';
 import { inlineTraceFonts } from '../plugin/analysis-view/lib/trace/fonts.mjs';
-import { commandPageCut, commandReport } from '../plugin/portable-tools/command-diagnosis.mjs';
-import { datasetAtCut, loadPortableSource } from '../plugin/portable-tools/sources.mjs';
+import { commandPageCut, commandReport } from '../analyzers/command-diagnosis.mjs';
+import { datasetAtCut, loadPortableSource } from '../analyzers/portable-sources.mjs';
 
 export async function generateCommandView(spec, { signal } = {}) {
   if (!['codex', 'claude', 'pi'].includes(spec.host)) throw Error('--commands requires --host codex|claude|pi');

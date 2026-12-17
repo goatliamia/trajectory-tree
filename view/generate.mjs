@@ -8,9 +8,9 @@ import {readCodexRollout,validateCodexRollout} from '../analyzers/codex-rollout.
 import {readClaudeTranscript} from '../analyzers/claude-reader.mjs';
 import {writeHostTracePage} from './render.mjs';
 import {writeHostEvalPage,portableDiagnosis} from './eval.mjs';
-import {datasetFromNative,compactPortableDataset,datasetAtCut} from '../plugin/portable-tools/sources.mjs';
-import {writeEvidenceFile} from '../plugin/portable-tools/evidence-file.mjs';
-import {commandAttributionDetails} from '../plugin/portable-tools/command-diagnosis.mjs';
+import {datasetFromNative,compactPortableDataset,datasetAtCut} from '../analyzers/portable-sources.mjs';
+import {writeEvidenceFile} from '../analyzers/evidence-file.mjs';
+import {commandAttributionDetails} from '../analyzers/command-diagnosis.mjs';
 import {commandCrOptions} from '../analyzers/cr-pwsh.mjs';
 import {normalizeLocale} from '../lib/i18n.mjs';
 // Deterministic view generation only. No model call or diagnostic prose.

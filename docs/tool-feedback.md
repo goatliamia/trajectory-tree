@@ -38,7 +38,7 @@
 
 2026-11-13，在本机冻结样本的 **1,486 条调用**上，六次新增计量投影耗时约 **3.6–6.7 ms**；其中 **352 次**可比较写入／替换的增删计量与官方快照一致。这个读数不包括日志解压、现有解析器启动或浏览器布局，不代表整页加载时间。记录在 `.dsh/tool-feedback-review/benchmark.json`。
 
-[针对性测试](../analyzers/tool-feedback-test.mjs)覆盖末尾换行、大片段近似、失败写入、坐标与源码对应、遮盖与转义、远端与外层区分、PTC 三类反馈、Captured output 排除及子调用去重；同时复核现有代码执行、PowerShell、Eval 统计和宿主自检。
+[针对性测试](../test/analyzers/tool-feedback-test.mjs)覆盖末尾换行、大片段近似、失败写入、坐标与源码对应、遮盖与转义、远端与外层区分、PTC 三类反馈、Captured output 排除及子调用去重；同时复核现有代码执行、PowerShell、Eval 统计和宿主自检。
 
 ## 工具显示分类
 

@@ -3,8 +3,8 @@ import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setImmediate as yieldToHost } from 'node:timers/promises';
-import { conversationVersion, listConversations, transcriptRoute, transcriptTokens } from './context-data.mjs';
-import { outputRate, readUsageRecords, requestRoute } from './request-records.mjs';
+import { conversationVersion, listConversations, transcriptRoute, transcriptTokens } from './native/context-data.mjs';
+import { outputRate, readUsageRecords, requestRoute } from './native/request-records.mjs';
 
 const tokenKeys = ['inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens'];
 

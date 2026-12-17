@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildConversationSnapshot, conversationVersion, findAppDataDirs, listConversations, readContextBody, resolveConversation, turnRequests } from './context-data.mjs';
+import { buildConversationSnapshot, conversationVersion, findAppDataDirs, listConversations, readContextBody, resolveConversation, turnRequests } from './native/context-data.mjs';
 import { conversationCatalog, createUsageOverview } from './usage-data.mjs';
 import { buildAntigravityDataset } from './native/antigravity-adapter.mjs';
 import { readTracePresentation, renderTraceDocument } from './native/trace/presentation.mjs';

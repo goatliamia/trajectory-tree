@@ -42,8 +42,8 @@ export const PARTICIPANTS = Object.freeze([
   Object.freeze({ file: "analyzers/incidents.mjs", role: "consumer", shape: "wire", via: "computeIncidents() delegates to shared observations" }),
   Object.freeze({ file: "plugin/analysis-view/lib/index.js", role: "consumer", shape: "wire", via: "computeIncidents() delegates to shared observations" }),
   Object.freeze({ file: "plugin/analysis-view/lib/client.js", role: "consumer+source", shape: "wire+chips", via: "toChips() + 自有兜底 producer(literal,受法则盯着)" }),
-  Object.freeze({ file: "analyzers/shape-law.mjs", role: "consumer", shape: "wire", via: "read-only(法则本身)" }),
-  Object.freeze({ file: "experiments/reports/digest-current-session.facts.json", role: "witness", shape: "wire", via: "read-only(冻结产物,不是一方)" }),
+  Object.freeze({ file: "test/analyzers/shape-law-test.mjs", role: "consumer", shape: "wire", via: "read-only(法则本身)" }),
+  Object.freeze({ file: "test/fixtures/digest-current-session.facts.json", role: "witness", shape: "wire", via: "read-only(冻结产物,不是一方)" }),
 ]);
 
 /** 一个值是不是声明里的类型。给构造器与法则共用,两边不会各自解释类型。 */

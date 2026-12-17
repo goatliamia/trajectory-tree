@@ -1,7 +1,7 @@
 // Deterministic DSH KV-cache drop and compaction/prune sequelae analyzer.
 // Pure functions over recorded DSH SessionEvent arrays; no I/O, no model calls.
 
-import { DEEPSEEK_PRICES, isPeakTime } from '../models/context-cost-model.mjs';
+import { DEEPSEEK_PRICES, isPeakTime } from './cost-rates.mjs';
 
 function extraCacheMissCost(lostCacheTokens, { provider, model, time }) {
   if (!Number.isFinite(lostCacheTokens) || lostCacheTokens <= 0) return { cny: null, reason: 'zero' };

@@ -8,9 +8,8 @@ import http from 'node:http';
 import {renderTracePage} from '../plugin/analysis-view/lib/index.js';
 import {inlineTraceFonts} from '../plugin/analysis-view/lib/eval/render.mjs';
 import {renderReport} from '../report/render.mjs';
-import {assemblyConcept} from '../docs/demo/assembly-study/sequence.mjs';
 import {compileMarkdown} from '../report/compile.mjs';
-import {publicEvalShowcase} from './readme-fixtures.mjs';
+import {assemblyConcept,publicEvalShowcase} from './readme-fixtures.mjs';
 import {captureAntigravity,captureDsh} from './capture-readme-hosts.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url)),out=join(root,'.dsh/readme-media');mkdirSync(out,{recursive:true});

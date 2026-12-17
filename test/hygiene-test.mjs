@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const TEXT_EXT = /\.(?:m?js|cjs|ts|tsx|json|md|css|html|yml|yaml|txt|py)$/i;
-const SKIP_DIRS = new Set(['.git', '.claude', 'worktrees', 'node_modules', '.dsh', 'out']);
+const SKIP_DIRS = new Set(['.git', '.claude', 'worktrees', 'node_modules', '.dsh', 'dist', 'out']);
 const PERSONAL_PATH_RE = /(?:1410[01]|sql(?:~0020|\s+)event|[CD]:[\\/]+projects\b|[CD]:[\\/]+Users[\\/]+(?!example\d?\b)[A-Za-z0-9_.-]+)/i;
 const PORTABLE_DSH_RE = /\b(?:DSH|PTC)\b|预设|<!--\s*\/?host:/i;
 

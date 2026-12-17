@@ -16,9 +16,13 @@ concurrency:
 
 jobs:
   test:
-    name: Exercise trace behavior and package contents
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    name: Native suite (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -26,91 +30,39 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
-          package-manager-cache: false
-      - name: Install the locked portable tool dependencies
+          cache: 'npm'
+          cache-dependency-path: plugin/portable-tools/package-lock.json
+      - name: Install locked portable tool dependencies
         run: npm ci --prefix plugin/portable-tools --ignore-scripts --no-audit --no-fund
-      - name: Install fixed DSH contracts and headless statistics definitions
+      - name: Install DSH host contract packages for headless verification
         run: >-
           npm install --prefix . --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
-          @deepseek-ai/dsh-token-meter@0.2.2-rc.4
-          @deepseek-ai/dsh-tools@0.2.2-rc.4
-          @deepseek-ai/dsh-experimental-client-ui-stats@0.2.2-rc.4
-          @deepseek-ai/dsh-config-editor@0.2.2-rc.4
-          @deepseek-ai/dsh-agent-instructions@0.2.2-rc.4
-          @deepseek-ai/dsh-skill-filesystem@0.2.2-rc.4
-          @deepseek-ai/dsh-plugin-manager@0.2.2-rc.4
+          @deepseek-ai/dsh@0.3.0-rc.3
+          @deepseek-ai/dsh-session@0.3.0-rc.3
+          @deepseek-ai/dsh-session-store@0.3.0-rc.3
+          @deepseek-ai/dsh-token-meter@0.3.0-rc.3
+          @deepseek-ai/dsh-tools@0.3.0-rc.3
+          @deepseek-ai/dsh-tool-registry-native@0.3.0-rc.3
+          @deepseek-ai/dsh-experimental-client-ui-stats@0.3.0-rc.3
+          @deepseek-ai/dsh-config-editor@0.3.0-rc.3
+          @deepseek-ai/dsh-agent-instructions@0.3.0-rc.3
+          @deepseek-ai/dsh-skill-filesystem@0.3.0-rc.3
+          @deepseek-ai/dsh-plugin-manager@0.3.0-rc.3
           acorn@8.19.0
-      - name: Check shared assets and host skills are synchronized
+      - name: Check generated view assets and host skills are synchronized
         run: |
+          node scripts/build-trace-page.mjs --check
           node scripts/sync-view-assets.mjs --check
           node scripts/sync-inspect-models.mjs --check
           node scripts/sync-host-skills.mjs --check
           node scripts/sync-antigravity.mjs --check
           node scripts/verify-dsh-git-install.mjs --check
-      - name: Run synthetic observations and actual package loading
-        run: >-
-          node --test
-          plugin/analysis-view/goal-events-test.mjs
-          plugin/analysis-view/stages-test.mjs
-          plugin/analysis-view/resources-test.mjs
-          plugin/analysis-view/overview-cache-test.mjs
-          plugin/analysis-view/workspace-test.mjs
-          plugin/analysis-view/current-context-test.mjs
-          analyzers/diagnosis-workspace-test.mjs
-          analyzers/dsh-cache-compaction-test.mjs
-          analyzers/diagnostic-rules-test.mjs
-          analyzers/incident-observations-test.mjs
-          analyzers/shape-law.mjs
-          test/complexity/code-status-test.mjs
-          analyzers/eval-zoom-test.mjs
-          analyzers/skill-window-test.mjs
-          analyzers/workspace-presets-test.mjs
-          analyzers/eval-home-test.mjs
-          scripts/dsh-native-config-test.mjs
-          scripts/dsh-current-preset-test.mjs
-          scripts/antigravity-test.mjs
-          lib/context-diagnosis-test.mjs
-          analyzers/context-overlap-test.mjs
-          plugin/trajectory-tools/inspect-test.mjs
-          plugin/trajectory-tools/diagnosis-test.mjs
-      - name: Smoke test host adapters, language and presentation
-        run: >-
-          node --test
-          analyzers/host-self-test.mjs
-          analyzers/pi-adapter-test.mjs
-          analyzers/codex-adapter-test.mjs
-          analyzers/claude-adapter-test.mjs
-          analyzers/claude-context-test.mjs
-          analyzers/claude-hook-test.mjs
-          analyzers/claude-host-test.mjs
-          view/assets/pi-host-test.mjs
-          view/assets/codex-host-test.mjs
-          lib/i18n-test.mjs
-          view/assets/ui-locale-test.mjs
-          scripts/ui-literals-test.mjs
-          lib/tool-behavior-test.mjs
-          docs/demo/layout-review/context-trend-test.mjs
-          plugin/analysis-view/self-test.mjs
-          plugin/analysis-view/eval-test.mjs
-          plugin/analysis-view/code-execution-test.mjs
-          plugin/analysis-view/findings-test.mjs
-          plugin/analysis-view/overview-test.mjs
-          plugin/analysis-view/search-test.mjs
-          plugin/trajectory-tools/request-context-test.mjs
-          experiments/corpus/acceptance-eval-test.mjs
-          plugin/analysis-view/presentation-test.mjs
-          docs/demo/layout-review/geist-interaction-test.mjs
-          view/test.mjs
-          report/smoke-test.mjs
-          report/test.mjs
-          report/eval-test.mjs
-          report/flow-test.mjs
-      - name: Exercise the portable evidence tools and transports
-        run: npm test --prefix plugin/portable-tools
-      - name: Build the three host packages and render their packaged Eval page
+      - name: Run all native and portable test suites
+        run: node scripts/run-tests.mjs
+      - name: Package codex, pi, and claude bundles and verify Eval rendering
+        shell: bash
         run: |
-          for host in codex pi claude
-          do
+          for host in codex pi claude; do
             node scripts/package-trajectory.mjs --host "$host"
             node "dist/trajectory-tree-$host/scripts/trajectory-view.mjs" --help
             node --input-type=module --eval '

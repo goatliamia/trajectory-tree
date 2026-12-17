@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { observationSource, sameSource, traceSource } from '../../trace-cache.js';
+import { observationSource, sameSource, traceSource } from '../../trace/trace-cache.js';
 import { projectOverviewSession } from './data.mjs';
 import { createOverviewModels, overviewCategories } from './shared.mjs';
 import { restoreOverviewModels } from './persisted-cache.mjs';

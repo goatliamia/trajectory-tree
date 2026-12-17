@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { posix, win32 } from 'node:path';
 import { commandReadEvidence } from './codex-adapter.mjs';
-import { attributeToolFailure, powerShellScript, isProgramTool, isShellTool } from '../plugin/trajectory-tools/lib/tool-attribution.js';
+import { attributeToolFailure, powerShellScript, isProgramTool, isShellTool } from '../lib/tool-attribution.mjs';
 import { inputToolMeasure, settleToolMeasure, recordedDiagnostics } from '../lib/tool-feedback.mjs';
 import { failureControls } from '../lib/tool-control.mjs';
 import {canonicalToolName,toolVisualFamily} from '../lib/tool-behavior.mjs';

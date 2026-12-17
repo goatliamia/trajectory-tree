@@ -50,7 +50,7 @@ node scripts/install-antigravity.mjs
 ```sh
 node scripts/sync-antigravity.mjs
 node scripts/sync-antigravity.mjs --check
-node --test scripts/antigravity-test.mjs
+node --test test/plugins/antigravity/antigravity-test.mjs
 ```
 
 `app.src.js` 与 `styles.base.css` 是侧栏源码。同步脚本从 `view/current-context/`、共用缩放组件及轨迹分类生成 `app.js`、`styles.css`、分类和字体；共享面板的运输适配有明确匹配校验，源代码变化时不会静默生成失效页面。`--build-only`（旧名 `--stage-only`）只构建，不写入用户插件目录。

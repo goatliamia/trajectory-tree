@@ -1,6 +1,6 @@
 # 加载项停用与生命周期核对
 
-当前入口是 DSH 左侧 Eval 的右侧 Skill 抽屉、工具与插件详情，以及「管理加载项」抽屉；[独立预览](demo/preset-context/README.md)保留同一套页面。已核对 DSH `0.2.2-rc.3`，使用原生配置与 Skill provider 生命周期。
+当前入口是 DSH 左侧 Eval 的右侧 Skill 抽屉、工具与插件详情，以及「管理加载项」抽屉；[独立预览](../view/workspace/README.md)保留同一套页面。已核对 DSH `0.2.2-rc.3`，使用原生配置与 Skill provider 生命周期。
 
 ## 交互与作用域
 
@@ -36,7 +36,7 @@ Skill 抽屉以 Skill 为主体，汇总全部预设的现有使用记录；按 
 - `tools.register()` 创建的真实登记，即使插件自己的 disposer 为空，卸载后仍由原生 effect 移除。
 - Skill provider 在单一 scope 屏蔽两种调用入口，另一个 scope 继续读取原正文；撤掉策略 provider 后，原正文与调用策略恢复。即使插件额外返回空 disposer，这一撤回仍成立。
 
-见 [原生运行时测试](../scripts/dsh-native-policy-test.mjs)。这部分有直接可执行的恢复机制；任意插件绕过托管写出的外部文件、外发消息等仍不能根据名称或时间差盲目删除。
+见 [原生运行时测试](../test/analyzers/dsh-native-policy-test.mjs)。这部分有直接可执行的恢复机制；任意插件绕过托管写出的外部文件、外发消息等仍不能根据名称或时间差盲目删除。
 
 ## 研究来源与 rc.2 复测
 
@@ -56,7 +56,7 @@ Skill 抽屉以 Skill 为主体，汇总全部预设的现有使用记录；按 
 
 结论限于**任意或绕过托管的副作用缺少通用逆审计**。rc.2 官方管理器已有 bundle 保护、先停用再移除、HMR、失败与重启结果，官方 registry 自身也持有登记的撤销；不把外部桩表的反例扩大成原生注册表清理失效。
 
-复测脚本：[probe-dsh-teardown.mjs](../scripts/probe-dsh-teardown.mjs)。本机收据位于 `.dsh/teardown-review/report.json`，保留独立快照、disposer 报告、三个核对项和 CR 完整结果。专用目录中的残留是有意保留的复现实验材料。
+复测脚本：[probe-dsh-teardown.mjs](../test/analyzers/dsh-native-policy-test.mjs)。本机收据位于 `.dsh/teardown-review/report.json`，保留独立快照、disposer 报告、三个核对项和 CR 完整结果。专用目录中的残留是有意保留的复现实验材料。
 
 ## 判定与处理
 
@@ -72,14 +72,14 @@ Skill 抽屉以 Skill 为主体，汇总全部预设的现有使用记录；按 
 
 ## 实现与验证
 
-- [配置适配](../scripts/dsh-management-config.mjs)：使用本机 SDK 的 composer、清单、兼容检查和原子写入；不运行被管理插件。带 `!!js` 的配置保持惰性标记。
-- [操作服务](../scripts/dsh-management.mjs)：服务器按预设枚举目标、五分钟单次确认票据、同一 profile 的官方文件锁、源配置及目标文件前像校验、备份与操作收据。Skill 不再写共享 frontmatter 或项目副本。
-- [HTTP 边界](../scripts/dsh-management-http.mjs)：绑定 loopback、核对 Host/Origin、随机管理凭据、限制请求字段与体积。客户端不能提交任意文件路径或命令。
-- [界面](demo/preset-context/capability-management.js)：右侧抽屉、按预设开关、原位确认与保存反馈。
-- [隔离测试](../scripts/dsh-management-test.mjs)：确认前不写入、预设隔离、表达式与注释保留、成组影响、并发变更拒绝、Skill 覆盖恢复且原文件不变、插件包保留与重新启用、请求权限边界、观察判定。
+- [配置适配](../analyzers/dsh-management-config.mjs)：使用本机 SDK 的 composer、清单、兼容检查和原子写入；不运行被管理插件。带 `!!js` 的配置保持惰性标记。
+- [操作服务](../analyzers/dsh-management.mjs)：服务器按预设枚举目标、五分钟单次确认票据、同一 profile 的官方文件锁、源配置及目标文件前像校验、备份与操作收据。Skill 不再写共享 frontmatter 或项目副本。
+- [HTTP 边界](../analyzers/dsh-management-http.mjs)：绑定 loopback、核对 Host/Origin、随机管理凭据、限制请求字段与体积。客户端不能提交任意文件路径或命令。
+- [界面](../view/workspace/capability-management.js)：右侧抽屉、按预设开关、原位确认与保存反馈。
+- [隔离测试](../test/analyzers/dsh-management-test.mjs)：确认前不写入、预设隔离、表达式与注释保留、成组影响、并发变更拒绝、Skill 覆盖恢复且原文件不变、插件包保留与重新启用、请求权限边界、观察判定。
 
 原生配置编辑器与独立适配均使用完整 `config` 覆盖，这是 composer 的替换语义；后续 DSH 升级需复核官方默认值变化。动态配置、无法完整读取的清单、原生管理所需条目及更高优先级覆盖接管的条目，不作为可变更的对象。
 
 Skill 开关只读取目标名称对应的当前提供者和配置，不运行全量工具扫描、token 计量或重合分析。保存结果先显示，统计在后台刷新。原配置、文件身份和正文在提交时仍与预览对应。
 
-开发验证包含 [官方 ConfigEditor 与 Loader 的隔离回放](../scripts/dsh-native-config-test.mjs)：连续修改其他条目不改变已有表达式，应用失败恢复旧文档与旧配置。[管理契约](../scripts/dsh-management-test.mjs)另验证任意预设、跨工作区同一开关、提供者发现条件和单次原生应用。核对用于开发和 CI，不向用户增加核对步骤。
+开发验证包含 [官方 ConfigEditor 与 Loader 的隔离回放](../test/analyzers/dsh-native-config-test.mjs)：连续修改其他条目不改变已有表达式，应用失败恢复旧文档与旧配置。[管理契约](../test/analyzers/dsh-management-test.mjs)另验证任意预设、跨工作区同一开关、提供者发现条件和单次原生应用。核对用于开发和 CI，不向用户增加核对步骤。

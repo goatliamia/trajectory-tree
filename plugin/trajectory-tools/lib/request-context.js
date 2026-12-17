@@ -9,16 +9,44 @@ const replacement = event => event.surfaceOp && typeof event.surfaceOp === 'obje
 const skillSources = new Set(['skill-catalog', 'skill-invocation']);
 let sdk;
 
+async function importDshPackage(specifier) {
+  try { return await import(specifier); } catch {}
+  try {
+    const [{ createRequire }, { realpathSync }, { fileURLToPath, pathToFileURL }] = await Promise.all([
+      import('node:module'), import('node:fs'), import('node:url'),
+    ]);
+    const anchors = [
+      () => realpathSync(fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-session/package.json'))),
+      () => process.argv[1] && realpathSync(process.argv[1]),
+    ];
+    for (const getAnchor of anchors) {
+      try {
+        const base = getAnchor();
+        if (!base) continue;
+        return await import(pathToFileURL(createRequire(base).resolve(specifier)).href);
+      } catch {}
+    }
+  } catch {}
+  return null;
+}
+
 function loadSdk() {
   return sdk ??= Promise.all([
-    import('@deepseek-ai/dsh-session'),
-    import('@deepseek-ai/dsh-session/surface'),
-    import('@deepseek-ai/dsh-token-meter/estimate'),
-  ]).then(([session, surface, meter]) => ({
-    canonicalHeader: session.canonicalHeader, foldSurface: surface.foldSurface,
-    deriveEventMessage: surface.deriveEventMessage, estimateMessage: meter.estimateMessage,
-    estimateToolsTokens: meter.estimateToolsTokens,
-  }), () => null);
+    importDshPackage('@deepseek-ai/dsh-session'),
+    importDshPackage('@deepseek-ai/dsh-session-store'),
+    importDshPackage('@deepseek-ai/dsh-session/surface'),
+    importDshPackage('@deepseek-ai/dsh-token-meter/estimate'),
+  ]).then(([session, store, surface, meter]) => {
+    const canonicalHeader = store?.canonicalHeader ?? session?.canonicalHeader;
+    const foldSurface = store?.foldSurface ?? surface?.foldSurface;
+    const deriveEventMessage = session?.deriveEventMessage ?? surface?.deriveEventMessage;
+    if (typeof canonicalHeader !== 'function' || typeof foldSurface !== 'function' || typeof deriveEventMessage !== 'function' || !meter) return null;
+    return {
+      canonicalHeader, foldSurface, deriveEventMessage,
+      estimateMessage: meter.estimateMessage,
+      estimateToolsTokens: meter.estimateToolsTokens,
+    };
+  }, () => null);
 }
 
 const numeric = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
@@ -122,7 +150,7 @@ export function buildRequestContext(events, meter, registeredProjections = []) {
 export async function readRequestContext(events, signal, projections = []) {
   const meter = await loadSdk();
   if (meter && !projections.some(row => row.type === 'image/offload') && events.some(row => row.type === 'image/offload')) {
-    const offload = await import('@deepseek-ai/dsh-compaction-image-offload/projection').catch(() => null);
+    const offload = await importDshPackage('@deepseek-ai/dsh-compaction-image-offload/projection');
     if (offload?.imageOffloadProjection) projections = [...projections, offload.imageOffloadProjection];
   }
   signal?.throwIfAborted();
@@ -191,7 +219,7 @@ export function buildCurrentContext(events, meter, projections = []) {
 export async function readCurrentContext(events, signal, projections = []) {
   const meter = await loadSdk();
   if (meter && !projections.some(row => row.type === 'image/offload') && events.some(row => row.type === 'image/offload')) {
-    const offload = await import('@deepseek-ai/dsh-compaction-image-offload/projection').catch(() => null);
+    const offload = await importDshPackage('@deepseek-ai/dsh-compaction-image-offload/projection');
     if (offload?.imageOffloadProjection) projections = [...projections, offload.imageOffloadProjection];
   }
   signal?.throwIfAborted();

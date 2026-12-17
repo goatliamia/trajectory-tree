@@ -1,4 +1,4 @@
-import { buildTracePayload } from '../../trace-build.js';
+import { buildTracePayload } from '../../trace/trace-build.js';
 import { buildRecordedModelTiming, requestUsageEvidence } from '../../trace/shared/request-context.mjs';
 import { projectWorkEvidence } from './work-evidence.mjs';
 import { projectSessionEval } from './eval-evidence.mjs';

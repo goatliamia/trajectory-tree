@@ -14,15 +14,11 @@
     "skills",
     "report/WRITING.md",
     "cordis.patch.yml",
-    "README.md",
-    "self-test.mjs",
-    "inspect-test.mjs",
-    "diagnosis-test.mjs",
-    "request-context-test.mjs"
+    "README.md"
   ],
   "license": "MIT",
   "scripts": {
-    "test": "node self-test.mjs && node inspect-test.mjs && node diagnosis-test.mjs && node --test request-context-test.mjs"
+    "test": "node --test ../../test/plugins/trajectory-tools/*-test.mjs"
   },
   "keywords": [
     "dsh-plugin",

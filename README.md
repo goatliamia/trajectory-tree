@@ -13,8 +13,6 @@
 <p align="center"><code>DSH</code> &nbsp; <code>Pi</code> &nbsp; <code>Codex</code> &nbsp; <code>Claude Code</code></p>
 <p align="center"><a href="#antigravity"><code>Antigravity · 上下文侧栏</code></a></p>
 
-开发与审查：[PR 关系诊断与原生回归](docs/relation-ci.md)。
-
 > 截图使用独立的 DSH 示例配置和公开合成对话。图中的模型名称、用量和速度用于演示。[素材与复现](docs/media/README.md)
 
 ## 轨迹树
@@ -254,7 +252,7 @@ node scripts/trajectory-view.mjs --host claude --file /absolute/transcript.jsonl
 
 ## 文档
 
-- [功能索引](docs/INDEX.md) · [代码语义地图](docs/code-map.md) · [代码状态](docs/code-status.md) · [历史归档](docs/archive/README.md)
+- [功能索引](docs/INDEX.md) · [代码语义地图](docs/code-map.md) · [历史归档](docs/archive/README.md)
 - [宿主接入与命令](docs/host-entrypoints.md)
 - [工具配置、查询与正文续读](plugin/portable-tools/README.md)
 - [分析方法](skill/trace-analysis/SKILL.md) · [上下文与配置剖面](skill/context-profile/SKILL.md)
@@ -266,14 +264,11 @@ node scripts/trajectory-view.mjs --host claude --file /absolute/transcript.jsonl
 ```sh
 node scripts/sync-host-skills.mjs --check
 node scripts/sync-view-assets.mjs --check
-node --test test/hygiene-test.mjs test/complexity/code-status-test.mjs
-node report/smoke-test.mjs
+node scripts/build-trace-page.mjs --check
+node scripts/run-tests.mjs
 npm test --prefix plugin/trajectory-tools
 npm test --prefix plugin/portable-tools
-node plugin/analysis-view/presentation-test.mjs
-node plugin/analysis-view/chat-action-test.mjs
-node plugin/analysis-view/perf-test.mjs
-node docs/demo/layout-review/context-cost-test.mjs
+node docs/../view/trace/context-cost-test.mjs
 ```
 
 `plugin/` 提供宿主接入，`analyzers/` 处理原生记录，`view/` 与 `report/` 提供视图和报告组件。公开展示素材可由 `node scripts/build-readme-media.mjs --serve 3099` 重现。

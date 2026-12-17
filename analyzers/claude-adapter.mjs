@@ -2,7 +2,7 @@
 // reconstructed separately from CC's recorded API request deltas.
 import { createHash } from 'node:crypto';
 import { win32, posix } from 'node:path';
-import { isShellTool } from '../plugin/trajectory-tools/lib/tool-attribution.js';
+import { isShellTool } from '../lib/tool-attribution.mjs';
 import { failureControls } from '../lib/tool-control.mjs';
 import { claudeRequestContext } from './claude-context.mjs';
 

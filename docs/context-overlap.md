@@ -34,6 +34,6 @@
 
 纯分析在 `analyzers/`；Demo 服务按快照文件修改时间缓存每个预设的结果；前端只渲染返回的数据。数据和算法不依赖页面组件或模型。2026-11-13 的本机样本：standard / cordis 各 208 个文本项，ptc 196 个，minimal 81 个，计算约 2–23 ms（不包括采集与页面渲染）。
 
-[`context-overlap-test.mjs`](../analyzers/context-overlap-test.mjs)覆盖空白与前缀偏移、Unicode 原文定位、三份重复的区间去重、引用保留、官方 Skill 排除、否定条件不等价、加载阶段与重复文本预算。UI 已检查首屏原句、双侧高亮、手动对照、Skill 跳转。
+[`context-overlap-test.mjs`](../test/analyzers/context-overlap-test.mjs)覆盖空白与前缀偏移、Unicode 原文定位、三份重复的区间去重、引用保留、官方 Skill 排除、否定条件不等价、加载阶段与重复文本预算。UI 已检查首屏原句、双侧高亮、手动对照、Skill 跳转。
 
 上下文窗口的表现曲线与样本柱同时使用 0–100% 范围内每 5% 一档。点击任意一层选择相同区间；空档不连线，数值标签在悬停／选中时出现，100% 仍属于末档。

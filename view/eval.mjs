@@ -2,8 +2,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { buildEvalData, diagnosisSource, EVAL_DETAIL_TURNS } from '../plugin/analysis-view/lib/eval/data.mjs';
 import { renderEvalPage } from '../plugin/analysis-view/lib/eval/render.mjs';
-import { usageRow, usageSettlements } from '../plugin/portable-tools/usage.mjs';
-import { datasetAtCut } from '../plugin/portable-tools/sources.mjs';
+import { usageRow, usageSettlements } from '../analyzers/portable-usage.mjs';
+import { datasetAtCut } from '../analyzers/portable-sources.mjs';
 import { scopeByTurn } from '../lib/scope-index.mjs';
 
 const valid = value => Number.isFinite(value) && value >= 0;

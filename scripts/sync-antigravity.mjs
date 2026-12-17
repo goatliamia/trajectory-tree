@@ -2,19 +2,24 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
-import { CONTEXT_CATEGORIES } from '../docs/demo/layout-review/context-model.mjs';
+import { CONTEXT_CATEGORIES } from '../lib/context-categories.mjs';
 import { EVAL_PAGE_ASSETS } from '../plugin/analysis-view/lib/eval/render.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sidecar = join(root, 'plugin/antigravity/sidecars/context_board');
 const read = path => readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n');
+
 function replaceOnce(source, pattern, replacement) {
   const matches = [...source.matchAll(new RegExp(pattern.source, 'g' + (pattern.multiline ? 'm' : '')))];
   if (matches.length !== 1) throw new Error('Shared context panel changed; review the Antigravity transport adaptation.');
   return source.replace(pattern, replacement);
 }
+
 function moduleScope(source, exports) {
-  const body = source.replace(/^import [^\n]+;\n/gm, '').replace(/^export \{[^\n]+\};?\n/gm, '').replace(/\bexport (function|const) /g, '$1 ');
+  const body = source
+    .replace(/^import [^\n]+;\n/gm, '')
+    .replace(/^export \{[^\n]+\};?\n/gm, '')
+    .replace(/\bexport (function|const) /g, '$1 ');
   return `const {${exports.join(',')}}=(()=>{\n${body}\nreturn {${exports.join(',')}};\n})();`;
 }
 
@@ -36,17 +41,27 @@ export function syncAntigravity({ check = false } = {}) {
   const model = replaceOnce(read('view/current-context/model.js'), /secondary: '#' \+ item\.seq \+ ' · ' \+/, "secondary: (item.seq == null ? '' : '#' + item.seq + ' · ') +");
   const modules = [
     moduleScope(categories, ['CONTEXT_CATEGORIES']),
-    moduleScope(read('docs/demo/preset-context/treemap.js'), ['tileLayout']),
-    moduleScope(read('docs/demo/preset-context/zoom-treemap.js'), ['toggleZoomFocus', 'zoomMapOverlay', 'zoomMapIndex', 'createZoomTreemap']),
+    moduleScope(read('view/workspace/treemap.js'), ['tileLayout']),
+    moduleScope(read('view/workspace/zoom-treemap.js'), ['toggleZoomFocus', 'zoomMapOverlay', 'zoomMapIndex', 'createZoomTreemap']),
     moduleScope(model.replace('Math.max(480,', 'Math.max(180,'), ['currentContextScene']),
     moduleScope(panel, ['mountCurrentContext']),
   ];
-  const css = read('design/tokens.css') + '\n' + read('view/current-context/panel.css').replace(/@font-face\{[^}]+\}/g, '') + '\n' + read('docs/demo/preset-context/zoom-treemap.css') + '\n' + read('plugin/antigravity/sidecars/context_board/styles.base.css');
+  const css = read('design/tokens.css') + '\n' + read('view/current-context/panel.css').replace(/@font-face\{[^}]+\}/g, '') + '\n' + read('view/workspace/zoom-treemap.css') + '\n' + read('plugin/antigravity/sidecars/context_board/styles.base.css');
 
+  const recordsSrc = read('analyzers/antigravity-records.mjs');
+  const storeSrc = read('analyzers/antigravity-store.mjs')
+    .replace('../lib/context-categories.mjs', './categories.mjs')
+    .replace('./antigravity-records.mjs', './request-records.mjs')
+    .replace('../lib/tool-behavior.mjs', './tool-behavior.mjs');
   const adapterSrc = read('analyzers/antigravity-adapter.mjs')
-    .replaceAll('../plugin/antigravity/sidecars/context_board/request-records.mjs', '../request-records.mjs')
-    .replaceAll('../plugin/antigravity/sidecars/context_board/context-data.mjs', '../context-data.mjs')
-    .replaceAll('../plugin/analysis-view/lib/trace/', './trace/');
+    .replace('./antigravity-records.mjs', './request-records.mjs')
+    .replace('./antigravity-store.mjs', './context-data.mjs')
+    .replace('../lib/tool-attribution.mjs', './trace/shared/tool-attribution.mjs')
+    .replace('../lib/tool-feedback.mjs', './trace/shared/tool-feedback.mjs')
+    .replace('../lib/tool-control.mjs', './trace/shared/tool-control.mjs')
+    .replace('../lib/scope-index.mjs', './trace/shared/scope-index.mjs')
+    .replace('../lib/step-insight.mjs', './trace/models/step-insight.mjs')
+    .replace('../lib/tool-operation-model.mjs', './trace/models/tool-operation-model.mjs');
 
   const traceFontsSrc = read('plugin/analysis-view/lib/trace/fonts.mjs')
     .replaceAll("'fonts/'", "'../../fonts/'")
@@ -57,14 +72,16 @@ export function syncAntigravity({ check = false } = {}) {
     ...EVAL_PAGE_ASSETS, 'diagnosis-gesture.js', 'diagnosis-trace.js',
   ];
   const dshOnlyTraceModules = new Set([
-    'official-stats.mjs', 'request-context.mjs', 'tool-call-checks.mjs', 'usage.mjs',
+    'official-stats.mjs', 'request-context.mjs', 'tool-call-checks.mjs', 'usage.mjs', 'cache-efficiency.mjs',
   ]);
 
   const output = new Map([
     ['app.js', `(()=>{\n"use strict";\n${ui}\n${modules.join('\n')}\n${read('plugin/antigravity/sidecars/context_board/app.src.js')}\n})();\n`],
     ['styles.css', css],
     ['native/categories.mjs', categories],
-    ['native/tool-behavior.mjs', read('plugin/analysis-view/lib/eval/workspace/ui/tool-behavior.mjs')],
+    ['native/tool-behavior.mjs', read('lib/tool-behavior.mjs')],
+    ['native/request-records.mjs', recordsSrc],
+    ['native/context-data.mjs', storeSrc],
     ['native/antigravity-host.js', read('view/assets/antigravity-host.js')],
     ['native/antigravity-adapter.mjs', adapterSrc],
     ['native/trace/page.html', read('plugin/analysis-view/lib/trace/page.html')],

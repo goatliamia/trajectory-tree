@@ -58,7 +58,7 @@ Skill 管理沿用同一缩放交互。`Skill Catalog` 独立位于图内上方�
 
 工作区并非只影响 AGENTS.md。启用默认根的文件系统 Skill 提供者会按 cwd 发现项目 `.dsh/skills`、`.agents/skills`；禁用默认根或未挂载该提供者时，不能按目录存在猜测加载。显式写入预设的自定义目录即使位于某个项目里，也仍是该预设的配置项，不能按路径位置删掉。
 
-此前把 1 份个人全局文件与 9 份项目文件合计成 17.0k tokens，是跨项目的来源清单，不是预设全局配置。已改为直接采集全局来源，圆环、矩形图、详情、Skill 清单和加载项诊断共用这个结果；缓存通过采集模块版本自动更新，历史统计缓存不失效。具体机制由 [官方提供者的隔离测试](../scripts/dsh-current-preset-test.mjs) 验证，包括项目同名覆盖与显式目录。
+此前把 1 份个人全局文件与 9 份项目文件合计成 17.0k tokens，是跨项目的来源清单，不是预设全局配置。已改为直接采集全局来源，圆环、矩形图、详情、Skill 清单和加载项诊断共用这个结果；缓存通过采集模块版本自动更新，历史统计缓存不失效。具体机制由 [官方提供者的隔离测试](../test/analyzers/dsh-current-preset-test.mjs) 验证，包括项目同名覆盖与显式目录。
 
 Skill 趋势悬停显示读数；点击日期筛选，再点同一日期恢复全部。图形空白、Escape 和“全部日期与类型”提供同一恢复操作。显式刷新使用记录清除日期、类型与临时覆盖选择，保留右上角时间范围及用户输入的搜索条件；后台数据更新保留当前选择。指针操作不强制转移焦点，键盘焦点恢复使用 `preventScroll`。
 
@@ -66,6 +66,6 @@ Skill 趋势悬停显示读数；点击日期筛选，再点同一日期恢复�
 
 参考了 Geist 的 [Typography](https://vercel.com/geist/typography)、[Grid](https://vercel.com/geist/grid)、[Entity](https://vercel.com/geist/entity)、[Description](https://vercel.com/geist/description)、[Materials](https://vercel.com/geist/materials)、[Gauge](https://vercel.com/geist/gauge) 与 [Empty State](https://vercel.com/geist/empty-state)。重点采用字体层级、内容与操作对齐、轻量分隔、显式比例标签和不同空状态的表达，不直接复制组件外观。
 
-主实现为 [home-overview.js](demo/preset-context/home-overview.js)、[home-composition.js](demo/preset-context/home-composition.js) 与 [home-overview.css](demo/preset-context/home-overview.css)，由现有布局入口装配。使用状态划分同时供图形与详情筛选使用。四个真实预设的分段计数已经核对与原统计一致，并检查来源展开、状态筛选、键盘入口、宽窄屏及 minimal 空状态。
+主实现为 [home-overview.js](../view/workspace/home-overview.js)、[home-composition.js](../view/workspace/home-composition.js) 与 [home-overview.css](../view/workspace/home-overview.css)，由现有布局入口装配。使用状态划分同时供图形与详情筛选使用。四个真实预设的分段计数已经核对与原统计一致，并检查来源展开、状态筛选、键盘入口、宽窄屏及 minimal 空状态。
 
-插件在启动和后续步骤注入内容的实际核验见 [注入来源研究的 rc3 复核](injection-provenance-research.md#2026-11-14rc3-的真实插件核验)。静态分布图不把事件监听数量算作已加载内容。
+插件在启动和后续步骤注入内容的实际核验见 [注入来源研究的 rc3 复核](archive/injection-provenance-research.md#2026-11-14rc3-的真实插件核验)。静态分布图不把事件监听数量算作已加载内容。

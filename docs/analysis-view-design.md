@@ -92,14 +92,14 @@ HTML 与阶段数据共用最多四项、估算 64 MiB、空闲两分钟的缓�
 
 ### 独立趋势试作
 
-`docs/demo/layout-review/context-observation.js` 用于 3089 的趋势试作和 Pi / Codex 独立视图，按设计不装入 DSH 生产的路径页；路径页只展示每轮增量。构成筛选只替换 `trace-context-layer`，保留主干、结果枝条、文件与子代理的 DOM；仅切换总趋势显示等几何变化才重新布局。趋势累计值与时间映射分别使用单项缓存，来源或坐标变化时重建。
+`docs/../view/trace/context-observation.js` 用于 3089 的趋势试作和 Pi / Codex 独立视图，按设计不装入 DSH 生产的路径页；路径页只展示每轮增量。构成筛选只替换 `trace-context-layer`，保留主干、结果枝条、文件与子代理的 DOM；仅切换总趋势显示等几何变化才重新布局。趋势累计值与时间映射分别使用单项缓存，来源或坐标变化时重建。
 
 `context-trend-model.mjs` 在原有 SVG 两位小数精度下合并重复点与同向共线点；不会抽样、改变曲线、删除峰值或压缩跳变。完整请求与详情不变。`context-trend-test.mjs` 验证密集平台、拐点、同时间跳变、往返与数值精度，以及移除点仍位于同一线段。
 
 本机 105 轮、1,212 条构成记录的交互取样：同样 2 倍缩放、取消“工具结果”，处理约 63 ms → 8 ms；全览 SVG 的 path 字符数约 43.4 万 → 18.6 万。它们是本次浏览器取样，不是完整帧耗时或 455 轮保证；整图缩放和布局仍有明显重绘开销。
 
 ```sh
-node docs/demo/layout-review/context-trend-test.mjs
+node docs/../view/trace/context-trend-test.mjs
 node scripts/build-context-trend-study.mjs
 ```
 
@@ -112,8 +112,8 @@ node scripts/build-context-trend-study.mjs
 455 轮、2,241 步冻结样本的本机浏览器取样中，第 81 轮（63 步）切换至第 2 步约 15.2 ms → 0.7 ms；未选择 Skill 的全览补画绑定约 20 ms → 不足 1 ms。原始记录、浮动标注和后续缩放继续可用。取样不代表所有设备上的帧耗时，整图平移仍有 SVG 重建成本。分阶段服务端补齐与这些交互成本分别计量。
 
 ```sh
-node docs/demo/layout-review/selection-perf-test.mjs
-node docs/demo/layout-review/geist-interaction-test.mjs
+node docs/../view/trace/selection-perf-test.mjs
+node docs/../view/trace/geist-interaction-test.mjs
 ```
 
 修改页面应编辑 `docs/demo/layout-review` 的源文件，再执行构建与 port 脚本；不要直接改生成的 `plugin/analysis-view/lib/trace/page.html` 或 `page.js`。

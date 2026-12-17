@@ -31,8 +31,8 @@ DSH 会话输入 `/context-map`，直接在右侧栏打开当前保留上下文�
 | 快照与原文接口 | [current-context-service.js](../plugin/analysis-view/lib/current-context-service.js) · [原生路由](../plugin/analysis-view/lib/index.js) |
 | 侧栏注册 | [client.js](../plugin/analysis-view/lib/client.js) |
 | 视图源码 | [model.js](../view/current-context/model.js) · [panel.js](../view/current-context/panel.js) · [panel.css](../view/current-context/panel.css) |
-| 共用缩放 | [zoom-treemap.js](demo/preset-context/zoom-treemap.js) |
+| 共用缩放 | [zoom-treemap.js](../view/workspace/zoom-treemap.js) |
 | 语言与资源生成 | [ui-locale.js](../view/assets/ui-locale.js) · [字面量编译](../scripts/ui-literals.mjs) · [资源同步](../scripts/sync-view-assets.mjs) |
-| 定向回归 | [保留面与异步释放](../plugin/analysis-view/current-context-test.mjs) · [宿主语言](../view/assets/ui-locale-test.mjs) · [浏览器交互](../test/browser/eval-host-test.mjs) |
+| 定向回归 | [保留面与异步释放](../test/plugins/analysis-view/current-context-test.mjs) · [宿主语言](../test/view/ui-locale-test.mjs) · [浏览器交互](../test/browser/eval-host-test.mjs) |
 
 CR 的四文件定向扫描未报告编译器诊断、闲置局部绑定或文件环。缓存发布顺序目标有覆盖；异步读取/释放的两项目标仍为 pending，以失败读取及销毁竞争的实际回归补查。CR `compare-trial` 对 1/2/4/12 个同版本请求比较响应，元数据、正文与释放结果不变，投影次数分别为 1→1、2→1、4→1、12→1。此结论只覆盖所声明的输入与成本。

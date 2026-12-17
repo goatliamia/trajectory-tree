@@ -7,7 +7,7 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 import {OverviewDiskCache} from './overview/persisted-cache.mjs';
 import {enrichFindingPowerShell} from './pwsh-evidence.mjs';
 import {editNativeConfig} from './native-config-edit.mjs';
-import {collectCurrentPreset,collectCurrentWorkspaces} from './workspace/runtime/lib/dsh-current-preset.mjs';
+import {collectCurrentPreset,collectCurrentWorkspaces} from './workspace/runtime/analyzers/dsh-current-preset.mjs';
 import {scopedUsageHistory} from './workspace/runtime/analyzers/workspace-presets.mjs';
 import {projectPresetContext} from './workspace/runtime/analyzers/preset-context.mjs';
 import {currentUsageStatistics} from './workspace/runtime/analyzers/preset-statistics.mjs';
@@ -16,10 +16,10 @@ import {contextOverlap} from './workspace/runtime/analyzers/context-overlap.mjs'
 import {diagnosisView,windowView} from './workspace/runtime/analyzers/eval-insights.mjs';
 import {diagnosisWorkspace} from './workspace/runtime/analyzers/diagnosis-workspace.mjs';
 import {skillOverlapExamples} from './workspace/runtime/analyzers/skill-overlap-demo.mjs';
-import {DshManagement} from './workspace/runtime/scripts/dsh-management.mjs';
-import {loadManagementSdk} from './workspace/runtime/scripts/dsh-management-config.mjs';
-import {managementHttp} from './workspace/runtime/scripts/dsh-management-http.mjs';
-import {prepareContextDiagnosis} from './workspace/runtime/lib/context-diagnosis.mjs';
+import {DshManagement} from './workspace/runtime/analyzers/dsh-management.mjs';
+import {loadManagementSdk} from './workspace/runtime/analyzers/dsh-management-config.mjs';
+import {managementHttp} from './workspace/runtime/analyzers/dsh-management-http.mjs';
+import {prepareContextDiagnosis} from './workspace/runtime/analyzers/context-diagnosis.mjs';
 
 export const WORKSPACE_PATH='/analysis-view/workspace';
 const uiRoot=fileURLToPath(new URL('./workspace/ui/',import.meta.url));
@@ -64,8 +64,20 @@ export class EvalWorkspaceService {
   }
   async runtime(){
     return this.sdk??=Promise.resolve().then(async()=>{
-      const sdk=createRequire(this.profile.installAnchor),load=name=>import(pathToFileURL(sdk.resolve(name)).href);
-      const surface=await load('@deepseek-ai/dsh-session/surface');return surface;
+      const sdk=createRequire(this.profile.installAnchor);
+      const tryLoad=async name=>{try{return await import(pathToFileURL(sdk.resolve(name)).href);}catch{return null;}};
+      const [session,store,surface,meter]=await Promise.all([
+        tryLoad('@deepseek-ai/dsh-session'),
+        tryLoad('@deepseek-ai/dsh-session-store'),
+        tryLoad('@deepseek-ai/dsh-session/surface'),
+        tryLoad('@deepseek-ai/dsh-token-meter/estimate'),
+      ]);
+      const deriveEventMessage=session?.deriveEventMessage??surface?.deriveEventMessage;
+      const foldSurface=store?.foldSurface??surface?.foldSurface;
+      const canonicalHeader=store?.canonicalHeader??session?.canonicalHeader;
+      if(typeof deriveEventMessage!=='function'||typeof foldSurface!=='function')throw Error('DSH session surface helpers unavailable');
+      return {deriveEventMessage,foldSurface,canonicalHeader,
+        estimateMessage:meter?.estimateMessage,estimateContent:meter?.estimateContent,estimateToolsTokens:meter?.estimateToolsTokens};
     });
   }
   async augment(id,cwd,observation,signal,data){
@@ -169,8 +181,8 @@ export class EvalWorkspaceService {
   }
   page(){
     const html=readFileSync(join(uiRoot,'index.html'),'utf8');
-    return html.replace('<head>','<head><base href="'+WORKSPACE_PATH+'/">')
-      .replace(/((?:href|src)=")\/(?!\/)/g,'$1'+WORKSPACE_PATH+'/')
+    return html.replace(/((?:href|src)=")\/(?!\/)/g,'$1'+WORKSPACE_PATH+'/')
+      .replace('<head>','<head><base href="'+WORKSPACE_PATH+'/">')
       .replace('<body data-layout="desk">','<body data-layout="desk" class="native-eval">')
       .replace('<script type="module"',`<script>window.__trajectoryWorkspace=${safeJson({base:WORKSPACE_PATH,native:true})};</script><script type="module"`);
   }

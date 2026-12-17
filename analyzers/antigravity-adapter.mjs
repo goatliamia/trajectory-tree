@@ -3,16 +3,16 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
-import { fields, readRequestRows } from '../plugin/antigravity/sidecars/context_board/request-records.mjs';
-import { projectContext, transcriptRows, transcriptRoute, transcriptTokens } from '../plugin/antigravity/sidecars/context_board/context-data.mjs';
-import { attributeToolFailure, isProgramTool, isShellTool, powerShellScript } from '../plugin/analysis-view/lib/trace/shared/tool-attribution.mjs';
+import { fields, readRequestRows } from './antigravity-records.mjs';
+import { projectContext, transcriptRows, transcriptRoute, transcriptTokens } from './antigravity-store.mjs';
+import { attributeToolFailure, isProgramTool, isShellTool, powerShellScript } from '../lib/tool-attribution.mjs';
 import {
   feedbackArgs, inputToolMeasure, recordedDiagnostics, settleToolMeasure,
-} from '../plugin/analysis-view/lib/trace/shared/tool-feedback.mjs';
-import { failureControls } from '../plugin/analysis-view/lib/trace/shared/tool-control.mjs';
-import { scopeByTurn } from '../plugin/analysis-view/lib/trace/shared/scope-index.mjs';
-import { describeCall } from '../plugin/analysis-view/lib/trace/models/step-insight.mjs';
-import { describeOperation } from '../plugin/analysis-view/lib/trace/models/tool-operation-model.mjs';
+} from '../lib/tool-feedback.mjs';
+import { failureControls } from '../lib/tool-control.mjs';
+import { scopeByTurn } from '../lib/scope-index.mjs';
+import { describeCall } from '../lib/step-insight.mjs';
+import { describeOperation } from '../lib/tool-operation-model.mjs';
 
 const decoder = new TextDecoder('utf-8', { fatal: false });
 const hash = value => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex');

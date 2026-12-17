@@ -20,7 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
-      # One engine for PR feedback; main and manual runs keep full compatibility.
       BROWSERS: ${{ github.event_name == 'pull_request' && 'chromium' || 'chromium firefox webkit' }}
     defaults:
       run:
@@ -32,7 +31,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
-          package-manager-cache: false
+          cache: 'npm'
+          cache-dependency-path: |
+            test/browser/package-lock.json
+            plugin/portable-tools/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install locked portable tool dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund

@@ -19,7 +19,10 @@ function definitions() {
   vm.runInNewContext(source, { window: { __ModuleLoader__: { load(value) { module = value; } } } }, { timeout: 2000 });
   if (!module?.factory) throw Error('Official stats module registration changed');
   const plugin = module.factory(name => {
-    if (['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives'].includes(name)) return {};
+    if (name.startsWith('@deepseek-ai/dsh-client-store')) {
+      return { createSnapshotStore: init => ({ getSnapshot: () => init, subscribe: () => () => {} }) };
+    }
+    if (name === 'react' || name.startsWith('react/') || name.startsWith('@deepseek-ai/dsh-client-')) return {};
     throw Error('Unsupported official stats dependency: ' + name);
   });
   const events = [], views = [];
@@ -47,7 +50,7 @@ export function replayOfficialStats(events) {
       if (!hit) continue;
       const key = definition.kind + ':' + hit.id, match = { ...hit, event, location };
       let context = contexts.get(key);
-      if (!context) { context = { key, kind: definition.kind, id: hit.id, matches: [], state: undefined, start: undefined, definition }; contexts.set(key, context); }
+      if (!context) { context = { key, kind: definition.kind, id: hit.id, matches: [], state: undefined, start: undefined, definition, current: new Map() }; contexts.set(key, context); }
       context.matches.push(match);
       if (hit.role === 'start' && !context.start) { context.start = match; context.state = definition.start(context, match); }
       else context.state = definition.update(context, match);

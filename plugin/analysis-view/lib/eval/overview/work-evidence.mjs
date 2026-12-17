@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { eventTurnIndex } from '../../eval-evidence.js';
+import { eventTurnIndex } from '../../trace/eval-evidence.js';
 
 const span = (start, end) => Number.isFinite(start) && Number.isFinite(end) && end >= start ? end - start : null;
 const replacement = event => event.surfaceOp && typeof event.surfaceOp === 'object';

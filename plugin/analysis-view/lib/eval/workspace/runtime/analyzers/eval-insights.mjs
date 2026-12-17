@@ -1,6 +1,6 @@
 import { summarizeFindings } from '../../../findings.mjs';
 import { diagnosticSignals } from '../../../diagnostic-rules.mjs';
-import { failureCategoryIndex } from '../../../../trace/shared/tool-attribution.mjs';
+import { failureCategoryIndex } from '../lib/tool-attribution.mjs';
 const DAY=86400000,ZONE=28800000;
 export const occupancyBands=Array.from({length:20},(_,i)=>[(i+1)*5,`${i*5}–${(i+1)*5}%`]);
 export const quantile=(values,p)=>{const sorted=values.filter(v=>Number.isFinite(v)&&v>=0).sort((a,b)=>a-b);return sorted.length?sorted[Math.max(0,Math.ceil(sorted.length*p)-1)]:null;};

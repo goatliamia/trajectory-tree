@@ -2,7 +2,7 @@
 // from provider-reported cache usage and never locate a token cache boundary.
 import { createHash } from 'node:crypto';
 import { evidenceCut } from './context-evidence.mjs';
-import { requestUsageEvidence } from '../plugin/trajectory-tools/lib/request-context.js';
+import { requestUsageEvidence } from '../lib/cache-efficiency.mjs';
 export { requestUsageEvidence };
 const copy = value => JSON.parse(JSON.stringify(value));
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'

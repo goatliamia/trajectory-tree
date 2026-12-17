@@ -6,7 +6,7 @@
 //   - cacheWriteTokens 只有 26 条上报、reasoningTokens 811 条 —— **缺失是"没上报",不是 0**;
 //   - inputTokens 就是未命中(新)的输入,cacheReadTokens 是命中前缀的部分。
 // 所以:整个 usage 缺失的请求记 unknown(字段全 null),单个字段缺失也记 null,求和只加已上报的值。
-import { cacheEfficiency, summarizeCacheEfficiency } from '../plugin/analysis-view/lib/cache-efficiency.js';
+import { cacheEfficiency, summarizeCacheEfficiency } from '../lib/cache-efficiency.mjs';
 
 export const cost = {
   id: 'cost',

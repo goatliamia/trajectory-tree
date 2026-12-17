@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { win32, posix } from 'node:path';
 import { omitCodexImages, omitImageLabels } from './codex-images.mjs';
-import { attributeToolFailure, commandPowerShellEdition, powerShellScript } from '../plugin/trajectory-tools/lib/tool-attribution.js';
+import { attributeToolFailure, commandPowerShellEdition, powerShellScript } from '../lib/tool-attribution.mjs';
 import {inputToolMeasure,settleToolMeasure,recordedDiagnostics} from '../lib/tool-feedback.mjs';
 import { failureControls } from '../lib/tool-control.mjs';
 import {codexContextAnchors,compositionAtOrdinal} from './codex-context-anchors.mjs';

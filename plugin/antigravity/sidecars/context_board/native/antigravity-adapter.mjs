@@ -3,8 +3,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
-import { fields, readRequestRows } from '../request-records.mjs';
-import { projectContext, transcriptRows, transcriptRoute, transcriptTokens } from '../context-data.mjs';
+import { fields, readRequestRows } from './request-records.mjs';
+import { projectContext, transcriptRows, transcriptRoute, transcriptTokens } from './context-data.mjs';
 import { attributeToolFailure, isProgramTool, isShellTool, powerShellScript } from './trace/shared/tool-attribution.mjs';
 import {
   feedbackArgs, inputToolMeasure, recordedDiagnostics, settleToolMeasure,

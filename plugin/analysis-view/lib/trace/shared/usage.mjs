@@ -1,5 +1,5 @@
 // Shared usage extraction for history queries and diagnostic distributions.
-import { cacheEfficiency, summarizeCacheEfficiency } from '../../cache-efficiency.js';
+import { cacheEfficiency, summarizeCacheEfficiency } from './cache-efficiency.mjs';
 export { cacheEfficiency };
 
 const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;

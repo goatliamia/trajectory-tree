@@ -4,7 +4,7 @@ import { REPORT_COLUMNS } from '../plugin/trajectory-tools/lib/report-data.js';
 import { errorsForTurn } from '../plugin/analysis-view/lib/eval/overview/shared.mjs';
 import { evalCallInterval } from '../plugin/analysis-view/lib/eval/data.mjs';
 import { callDurationMs } from '../plugin/trajectory-tools/lib/tool-intervals.js';
-import { failureCategories, failureCategoryIndex, failureCondition, failureLabels, summarizeFailureAttributions } from '../plugin/trajectory-tools/lib/tool-attribution.js';
+import { failureCategories, failureCategoryIndex, failureCondition, failureLabels, summarizeFailureAttributions } from '../lib/tool-attribution.mjs';
 import { projectFindingCalls, summarizeFindings } from '../plugin/analysis-view/lib/eval/findings.mjs';
 import { diagnosticLayer } from '../plugin/analysis-view/lib/eval/diagnostic-rules.mjs';
 import { codeExecutionData } from '../plugin/analysis-view/lib/eval/code-data.mjs';

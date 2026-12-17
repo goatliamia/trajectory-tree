@@ -194,10 +194,10 @@ D-K1 / D-K3 的显示不等待长期规则已经写好，也不要求先证明�
 
 ## 11. 相关维护入口
 
-- [独立处置规则](../plugin/analysis-view/lib/eval/diagnostic-rules.mjs)负责 `signals`；[规则回归](../analyzers/diagnostic-rules-test.mjs)覆盖格式、执行层、候选条件和反例。
+- [独立处置规则](../plugin/analysis-view/lib/eval/diagnostic-rules.mjs)负责 `signals`；[规则回归](../test/analyzers/diagnostic-rules-test.mjs)覆盖格式、执行层、候选条件和反例。
 - [共用反馈识别](../plugin/trajectory-tools/lib/tool-attribution.js)、[观察投影与分组](../plugin/analysis-view/lib/eval/findings.mjs)、[pwsh 静态补证](../plugin/analysis-view/lib/eval/pwsh-evidence.mjs)。
-- [当前上下文与能力保持](static-context-profile.md)、[来源与注入机制](injection-provenance-research.md)、[过程与验收研究](runtime-analysis-research.md)。
-- [诊断方法入口](diagnostics.md)、[专项方法索引](diagnostic-prompts.md)、[Demo 当前接入状态](demo/preset-context/README.md)。
+- [当前上下文与能力保持](archive/static-context-profile.md)、[来源与注入机制](archive/injection-provenance-research.md)、[过程与验收研究](archive/runtime-analysis-research.md)。
+- [诊断方法入口](diagnostics.md)、[专项方法索引](diagnostic-prompts.md)、[Demo 当前接入状态](../view/workspace/README.md)。
 
 ## 12. 旧摘要接口的观察边界
 
@@ -211,4 +211,4 @@ D-K1 / D-K3 的显示不等待长期规则已经写好，也不要求先证明�
 
 不能由这些信号直接写出冗余调用、目标未达成或未推进。错误标记也不能证明 Harness 没有处理或模型已接收结果。`severity` 是兼容的排序权重，不表示任务影响。解读允许无需进一步处置；客户端读取失败时的投影兜底遵守同一边界。
 
-迁移保留 V1 冻结产物，核对检测计数、类型与原证据；对新口径另有必要轮询、换路径完成、中止/未闭合轮次及相邻无关错误的反例回归。见[本轮代码复核](code-scan-review.md)。
+迁移保留 V1 冻结产物，核对检测计数、类型与原证据；对新口径另有必要轮询、换路径完成、中止/未闭合轮次及相邻无关错误的反例回归。见[本轮代码复核](code-map.md)。

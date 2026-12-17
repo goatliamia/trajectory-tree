@@ -264,12 +264,10 @@ Queries are read-only. Each host exposes its recorded evidence; missing content 
 ```sh
 node scripts/sync-host-skills.mjs --check
 node scripts/sync-view-assets.mjs --check
-node --test test/hygiene-test.mjs test/complexity/code-status-test.mjs
-node report/smoke-test.mjs
+node scripts/build-trace-page.mjs --check
+node scripts/run-tests.mjs
 npm test --prefix plugin/trajectory-tools
 npm test --prefix plugin/portable-tools
-node plugin/analysis-view/presentation-test.mjs
-node plugin/analysis-view/perf-test.mjs
 ```
 
 `plugin/` provides host integrations, `analyzers/` reads native records, and `view/` plus `report/` provide visualizations. Recreate the public showcase pages with `node scripts/build-readme-media.mjs --serve 3099`.

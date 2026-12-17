@@ -1,4 +1,5 @@
-import {readFileSync} from 'node:fs';
+import {mkdirSync,readFileSync} from 'node:fs';
+import {dirname} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 
 // The native editor owns the profile lock, schema validation, YAML preservation,
@@ -10,6 +11,7 @@ export async function editNativeConfig(ctx,change,source){
   // module name to a file URL, so the persisted spelling is not its identity.
   const entry=editor.entries().find(row=>row.options.id===change.patch.id);
   if(!entry)throw Error('预设配置已变化，请刷新后重试');
+  if(editor.documentPath)mkdirSync(dirname(editor.documentPath),{recursive:true});
   await editor.edit(entry,current=>{
     let text=null;try{text=readFileSync(editor.documentPath,'utf8');}catch(error){if(error.code!=='ENOENT')throw error;}
     if(text!==change.before||!isDeepStrictEqual(current,change.currentConfig))throw Error('配置已变化，请刷新并重新确认');

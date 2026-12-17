@@ -1,7 +1,7 @@
 // Load a persisted DSH session artifact into typed events for analyzers.
 // Reuses decode from experiments/corpus/decode-session.mjs (multi-frame zstd).
 import { readFileSync } from 'node:fs';
-import { decodeZstdSession } from '../experiments/corpus/decode-session.mjs';
+import { decodeZstdSession } from '../lib/zstd-frames.mjs';
 
 export function loadSession(file) {
   const buf = decodeZstdSession(readFileSync(file));
