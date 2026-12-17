@@ -513,6 +513,11 @@ export async function buildAntigravityDataset({ dbPath, transcriptPath, conversa
   const allCalls = [];
   const argumentsBySeq = new Map();
   const resultsBySeq = new Map();
+  const outputsBySeq = new Map();
+  const promptsBySeq = new Map();
+  const repliesBySeq = new Map();
+  const checkpointsBySeq = new Map();
+  const skillEvents = [];
   const visible = { system: 0, tools: 0, user: 0, inject: 0, skill: 0, assistant: 0, tool: 0 };
   const isSkillRead = (name, path) => /^(?:read_file|view_file|read)$/i.test(name || '')
     && (/(?:^|[\\/])SKILL\.md$/i.test(path || '') || /[\\/](?:\.agents[\\/]skills|builtin[\\/]skills)[\\/]/i.test(path || ''));
@@ -556,6 +561,7 @@ export async function buildAntigravityDataset({ dbPath, transcriptPath, conversa
 
     if (type === 'USER_INPUT') {
       const prompt = extractUserPrompt(tr?.content || '');
+      if (prompt) promptsBySeq.set(seq, prompt);
       const { userText, injectText } = splitUserAndInject(tr?.content);
       visible.user += estimateTextTokens(userText);
       visible.inject += estimateTextTokens(injectText);
@@ -590,6 +596,7 @@ export async function buildAntigravityDataset({ dbPath, transcriptPath, conversa
     if (type === 'CHECKPOINT') {
       const turnNum = currentTurn?.number ?? 0;
       const sumText = typeof tr?.content === 'string' ? tr.content : '';
+      if (sumText) checkpointsBySeq.set(seq, sumText);
       const sumEst = estimateTextTokens(sumText);
       visible.user = 0;
       visible.inject = sumEst;
@@ -637,6 +644,7 @@ export async function buildAntigravityDataset({ dbPath, transcriptPath, conversa
       const writeTok = req?.cacheWriteTokens ?? transcriptUsage.cacheWriteTokens;
       const outTok = req?.outputTokens ?? transcriptUsage.outputTokens;
       const replyText = typeof tr?.content === 'string' ? tr.content.trim() : '';
+      if (replyText) repliesBySeq.set(seq, replyText);
       const trCalls = Array.isArray(tr?.tool_calls) ? tr.tool_calls.filter(call => typeof call?.name === 'string' && call.name) : [];
       declaredCalls = new Map(trCalls.filter(call => call.id).map(call => [call.id, call]));
 
@@ -763,7 +771,15 @@ export async function buildAntigravityDataset({ dbPath, transcriptPath, conversa
       if (!currentStep.declaredTools?.length && db?.toolCall) {
         visible.assistant += estimateTextTokens(`${rawName}\n${rawArgsStr}`);
       }
-      visible[isSkillRead(rawName, target) ? 'skill' : 'tool'] += estimateTextTokens(outputText || errText);
+      const skillLoaded = isSkillRead(rawName, target);
+      visible[skillLoaded ? 'skill' : 'tool'] += estimateTextTokens(outputText || errText);
+      if (skillLoaded && target) {
+        const cleanTarget = target.replace(/\\/g, '/');
+        const parts = cleanTarget.split('/').filter(Boolean);
+        const skillIdx = parts.findLastIndex(part => /^SKILL\.md$/i.test(part));
+        const skillName = skillIdx > 0 ? parts[skillIdx - 1] : basename(cleanTarget);
+        skillEvents.push({ seq, turn: turn.number, step: currentStep.number, time: end, kind: 'read', name: skillName, path: target });
+      }
 
       const call = {
         id: callId,
@@ -810,6 +826,7 @@ export async function buildAntigravityDataset({ dbPath, transcriptPath, conversa
       }
 
       argumentsBySeq.set(seq, rawArgsStr);
+      outputsBySeq.set(seq, combinedOutput);
       if (status === 'error') resultsBySeq.set(seq, combinedOutput);
 
       // Call facts + simple subagent presentation + file operations
@@ -958,6 +975,17 @@ export async function buildAntigravityDataset({ dbPath, transcriptPath, conversa
 
   const latestReq = requestsRaw.at(-1);
   const currentContextTotals = latestReq?.hasPrompt ? projectContext(latestReq, typesBySeq).context.totals : null;
+  const recordedScope = latestReq?.tools?.length ? {
+    source: 'antigravity-recorded-request',
+    observedAt: latestReq.at || null,
+    tools: latestReq.tools.map(t => ({
+      name: t.name || 'unidentified',
+      description: t.description || '',
+      parameters: parseJsonSafe(t.schema) ?? t.schema ?? null,
+      active: true,
+      exposure: 'direct',
+    })),
+  } : null;
   const totals = {
     turns: turns.length,
     steps: turns.reduce((n, t) => n + t.steps.length, 0),
@@ -1000,12 +1028,13 @@ export async function buildAntigravityDataset({ dbPath, transcriptPath, conversa
       requests: contextRequests,
       usage: usageRows,
       ...(currentContextTotals ? { current: currentContextTotals } : {}),
+      ...(recordedScope ? { scope: recordedScope } : {}),
       callFacts,
       fileOperations,
       retries,
       retryStarted: [],
       supplementSources: [],
-      skillEvents: [],
+      skillEvents,
     },
     traceStatus: { context: contextRequests.length || currentContextTotals ? 'ready' : 'unavailable' },
   };
@@ -1018,6 +1047,10 @@ export async function buildAntigravityDataset({ dbPath, transcriptPath, conversa
     cacheCompaction,
     argumentsBySeq,
     resultsBySeq,
+    outputsBySeq,
+    promptsBySeq,
+    repliesBySeq,
+    checkpointsBySeq,
     runtime: createAntigravityRuntime(payload),
   };
 }

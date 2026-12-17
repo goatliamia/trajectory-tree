@@ -137,4 +137,55 @@ test('executable bin/trajectory-tree.mjs runs --version and --help cleanly', () 
   assert.equal(help.status, 0);
   assert.match(help.stdout, /trajectory-tree doctor/);
   assert.match(help.stdout, /trajectory-tree list/);
+  assert.match(help.stdout, /trajectory-tree query/);
+  assert.match(help.stdout, /trajectory-tree ctx/);
+  assert.match(help.stdout, /trajectory-tree context-profile/);
+});
+
+test('runCli open exports standalone HTML views and query inspects Antigravity conversations read-only', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'tt-cli-agy-'));
+  try {
+    const convId = '99999999-8888-7777-6666-555555555555';
+    const agDir = join(root, 'ag-store');
+    const logDir = join(agDir, 'brain', convId, '.system_generated', 'logs');
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(
+      join(logDir, 'transcript_full.jsonl'),
+      [
+        JSON.stringify({ step_index: 0, type: 'USER_INPUT', content: 'Audit CLI support', created_at: '2026-12-10T10:00:00Z' }),
+        JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', content: 'Running check', input_tokens: 300, cache_read_tokens: 900, output_tokens: 45, created_at: '2026-12-10T10:00:02Z', tool_calls: [{ id: 'tc1', name: 'read_file', arguments: '{"Path":"/demo/README.md"}' }] }),
+        JSON.stringify({ step_index: 2, type: 'GENERIC', tool_call_id: 'tc1', status: 'DONE', output: 'File body', created_at: '2026-12-10T10:00:03Z' }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    const discoveryOptions = {
+      claudeDir: join(root, 'missing-claude'),
+      piDir: join(root, 'missing-pi'),
+      codexDir: join(root, 'missing-codex'),
+      dshSessionsDir: join(root, 'missing-dsh'),
+      antigravityDirs: [agDir],
+    };
+
+    const queryRes = await captureRun(
+      ['query', '--host', 'antigravity', '--session', convId, '--tool', 'trajectory_inspect', '--args', '{"view":"overview"}'],
+      { discoveryOptions, home: root },
+    );
+    assert.equal(queryRes.code, 0, queryRes.stderr);
+    const inspected = JSON.parse(queryRes.stdout);
+    assert.equal(inspected.host, 'antigravity');
+    assert.equal(inspected.summary.turns, 1);
+    assert.equal(inspected.summary.calls, 1);
+
+    const outHtml = join(root, 'agy-trace.html');
+    const openRes = await captureRun(
+      ['open', convId.slice(0, 12), '--out', outHtml, '--json', '--no-cache'],
+      { discoveryOptions, home: root },
+    );
+    assert.equal(openRes.code, 0, openRes.stderr);
+    const opened = JSON.parse(openRes.stdout);
+    assert.equal(opened.ok, true);
+    assert.equal(opened.host, 'antigravity');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

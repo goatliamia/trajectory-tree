@@ -122,7 +122,11 @@ export class PortableService {
       if (!Number.isSafeInteger(start) || start < 0 || !Number.isInteger(maxChars) || maxChars < 100 || maxChars > 24000) throw Error('Invalid read offset/maxChars');
       const chunk = (r, field, budget) => {
         let value = field === 'text' ? recordText(r) : field === 'arguments' ? r.body?.arguments ?? (data.host === 'claude' && r.kind === 'call' ? r.body?.input : undefined) : ['parameters', 'description'].includes(field) ? r.body?.[field] ?? r.body?.function?.[field] : r.body;
-        if (field === 'result') { const returned = r.kind === 'result' ? r : data.records.find(x => x.seq === r.resultSeq); if (!returned) throw Error('No recorded result'); value = returned.body; }
+        if (field === 'result') {
+          const returned = r.kind === 'result' ? r : data.records.find(x => x.seq === r.resultSeq);
+          if (!returned) throw Error('No recorded result');
+          value = returned.seq === r.seq && returned.body?.result !== undefined ? returned.body.result : returned.body;
+        }
         if (value === undefined) throw Error('This record has no ' + field);
         const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
         if (start > text.length) throw Error('Read offset is beyond field');
@@ -140,7 +144,17 @@ export class PortableService {
     }
     if (name === 'trajectory_graph') {
       if (args.mode === 'lineage') {
-        const session = data.payload.sessions[0], children = data.records.flatMap(r => { const value = r.body?.arguments || r.body; return [...(value?.receiverThreadIds || []), ...(value?.agentThreadId ? [value.agentThreadId] : [])].map(id => ({ session: id, read: pointer(r.seq) })); });
+        const session = data.payload.sessions[0], children = data.records.flatMap(r => {
+          const value = r.body?.arguments || r.body;
+          const agIds = [];
+          if (r.name === 'invoke_subagent' || r.name === 'send_message') {
+            if (typeof value?.Recipient === 'string') agIds.push(value.Recipient);
+            const resText = typeof r.body?.result === 'string' ? r.body.result : '';
+            for (const m of resText.matchAll(/conversation(?:Id|_id)["':\s]+([0-9a-f]{8}-[0-9a-f-]{27})/gi)) agIds.push(m[1]);
+          }
+          return [...(value?.receiverThreadIds || []), ...(value?.agentThreadId ? [value.agentThreadId] : []), ...agIds]
+            .map(id => ({ session: id, read: pointer(r.seq) }));
+        });
         return { ...base, parent: session.parentSession, children: [...new Map(children.map(c => [c.session, c])).values()], scope: 'Recorded IDs only; child histories are not loaded automatically' };
       }
       if (!record) throw Error('relations graph needs a recorded seq');

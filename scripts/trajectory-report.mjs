@@ -7,6 +7,7 @@ import {fileService,sourceOptions} from '../plugin/portable-tools/runtime.mjs';
 import {executeTool,TOOLS} from '../plugin/portable-tools/tools.mjs';
 import {evaluationReportTables,evaluationSession} from '../report/evaluation.mjs';
 import {buildEvalData} from '../plugin/analysis-view/lib/eval/data.mjs';
+import {createAntigravityRuntime} from '../analyzers/antigravity-adapter.mjs';
 import {portableRuntime} from '../view/eval.mjs';
 import {projectPortableOverview} from '../view/overview.mjs';
 import {createOverviewModels} from '../plugin/analysis-view/lib/eval/overview/shared.mjs';
@@ -27,7 +28,7 @@ const remote=async(tool,args,origin='agent')=>{
     localService ||= fileService(sourceOptions(argv),{rebuildSnapshots:true});
     return executeTool(localService,tool,args);
   }
-  if(!connectionPath||!key)throw Error('Use --host pi|codex|claude, or --connection and --case');
+  if(!connectionPath||!key)throw Error('Use --host pi|codex|claude|antigravity, or --connection and --case');
   config ||= JSON.parse(readFileSync(connectionPath,'utf8'));
   const response=await fetch('http://127.0.0.1:'+config.port,{method:'POST',headers:{authorization:'Bearer '+config.token,'content-type':'application/json'},body:JSON.stringify({case:key,tool,args,origin})});
   const result=await response.json();if(!response.ok||result.ok===false)throw Object.assign(new Error(result.error?.message||result.error||'Host query failed'),{detail:result});return result;
@@ -42,7 +43,8 @@ const evaluation=async(source,request,signal)=>{
   const key=JSON.stringify([source.snapshot,turns]);
   if(!evaluationCache.has(key)){
     const scoped=evaluationSession(session,turns),catalog=createOverviewModels();
-    const dashboard=buildEvalData(scoped,portableRuntime(data.payload),{host:data.host});
+    const runtime=data.host==='antigravity'?createAntigravityRuntime(data.payload):portableRuntime(data.payload);
+    const dashboard=buildEvalData(scoped,runtime,{host:data.host,...(data.cacheCompaction?{cacheCompaction:data.cacheCompaction}:{})});
     const overview=projectPortableOverview(data,catalog,{cwd:session.source?.cwd});
     evaluationCache.set(key,evaluationReportTables(scoped,dashboard,overview,catalog.models,source,turns,data.cut??null));
   }

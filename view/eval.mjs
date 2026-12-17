@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { buildEvalData, diagnosisSource, EVAL_DETAIL_TURNS } from '../plugin/analysis-view/lib/eval/data.mjs';
 import { renderEvalPage } from '../plugin/analysis-view/lib/eval/render.mjs';
+import { createAntigravityRuntime } from '../analyzers/antigravity-adapter.mjs';
 import { usageRow, usageSettlements } from '../analyzers/portable-usage.mjs';
 import { datasetAtCut } from '../analyzers/portable-sources.mjs';
 import { scopeByTurn } from '../lib/scope-index.mjs';
@@ -69,7 +70,17 @@ export function writeHostEvalPage(dataset, output, { locale, attributions, secti
     const value = host === 'codex' ? record.body?.result?.output ?? record.body?.result : record.body?.content;
     return [record.seq, value == null ? undefined : resultText(value)];
   }));
-  const data = buildEvalData(session, portableRuntime(payload), { host, synthetic: payload.synthetic, turnLimit: EVAL_DETAIL_TURNS, attributions, argumentsBySeq, resultsBySeq, commandScripts });
+  const runtime = host === 'antigravity' ? createAntigravityRuntime(payload) : portableRuntime(payload);
+  const data = buildEvalData(session, runtime, {
+    host,
+    synthetic: payload.synthetic,
+    turnLimit: EVAL_DETAIL_TURNS,
+    attributions,
+    argumentsBySeq,
+    resultsBySeq,
+    commandScripts,
+    ...(dataset.cacheCompaction ? { cacheCompaction: dataset.cacheCompaction } : {}),
+  });
   const html = renderEvalPage(data, { integrated: true, mode: host, locale, section,
     diagnosis: {...diagnosisSource(session, data, { host, logId, file: session.source?.file }),evidenceFile} });
   const path = resolve(output);

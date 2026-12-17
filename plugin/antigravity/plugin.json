@@ -1,10 +1,13 @@
 {
   "name": "trajectory-tree",
+  "version": "0.3.0",
   "displayName": "Trajectory Tree · 轨迹树",
-  "description": "查看会话轨迹树、单对话运行 Eval、缓存与压缩诊断、上下文构成及跨对话模型用量。",
+  "description": "查看会话轨迹树、单对话运行 Eval、缓存与压缩诊断、7 类上下文构成、订阅配额及静态上下文重合精简。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "打开轨迹树面板"
+    "打开轨迹树面板",
+    "查看当前会话上下文水位与配额余量",
+    "诊断刚才这轮的耗时、报错与缓存表现"
   ],
   "homepage": "https://github.com/goatliamia/trajectory-tree#antigravity",
   "repository": "https://github.com/goatliamia/trajectory-tree"

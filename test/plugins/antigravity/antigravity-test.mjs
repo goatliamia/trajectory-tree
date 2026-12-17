@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { decodeRequest, requestRoute } from '../../../analyzers/antigravity-records.mjs';
-import { projectContext, listConversations, buildConversationSnapshot, findAppDataDirs } from '../../../analyzers/antigravity-store.mjs';
+import { projectContext, listConversations, buildConversationSnapshot, findAppDataDirs, searchConversationSummaries } from '../../../analyzers/antigravity-store.mjs';
 import { createContextApi } from '../../../plugin/antigravity/sidecars/context_board/main.mjs';
 import { summarizeUsage } from '../../../plugin/antigravity/sidecars/context_board/usage-data.mjs';
 import { installAntigravity, INSTALL_FILES } from '../../../scripts/install-antigravity.mjs';
@@ -335,9 +335,11 @@ test('800k estimated tokens stay out of list payloads while the body remains rea
   assert.equal(fullBodies.get('message-0'), body);
 });
 
-test('the installed runtime loads in isolation and removes its own legacy skill', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'trajectory-antigravity-install-')); t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, 'skills/ctx'), { recursive: true }); writeFileSync(join(root, 'skills/ctx/SKILL.md'), 'sidecar://trajectory-tree/context_board/');
+test('the installed runtime loads in isolation, ships bundled skills, and runs standalone CLI commands', async t => {
+  const { spawnSync } = await import('node:child_process');
+  const f = fixture(t);
+  const root = mkdtempSync(join(tmpdir(), 'trajectory-antigravity-install-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
   installAntigravity(root);
   for (const file of INSTALL_FILES) {
     const path = join(root, file);
@@ -347,9 +349,30 @@ test('the installed runtime loads in isolation and removes its own legacy skill'
   assert.ok(existsSync(join(root, 'sidecars/context_board/native/antigravity-adapter.mjs')));
   assert.ok(existsSync(join(root, 'sidecars/context_board/native/trace/presentation.mjs')));
   assert.ok(existsSync(join(root, 'sidecars/context_board/native/eval/render.mjs')));
-  assert.equal(existsSync(join(root, 'skills/ctx/SKILL.md')), false);
+  assert.ok(existsSync(join(root, 'skills/ctx/SKILL.md')));
+  assert.ok(existsSync(join(root, 'skills/trace-analysis/SKILL.md')));
+  assert.ok(existsSync(join(root, 'skills/context-profile/SKILL.md')));
   assert.equal(existsSync(join(root, 'mcp_config.json')), false);
-  assert.doesNotMatch(readFileSync(join(root, 'plugin.json'), 'utf8'), /\/ctx|trace-analysis|context-profile/);
+  const manifest = JSON.parse(readFileSync(join(root, 'plugin.json'), 'utf8'));
+  assert.match(manifest.version, /^\d+\.\d+\.\d+/);
+
+  const cliBin = join(root, 'bin/trajectory-tree.mjs');
+  const env = { ...process.env, ANTIGRAVITY_APP_DATA_DIR: f.root, ANTIGRAVITY_CONVERSATION_ID: conversation };
+  const inspectRes = spawnSync(process.execPath, [cliBin, 'query', '--host', 'antigravity', '--tool', 'trajectory_inspect', '--args', '{"view":"overview"}'], {
+    cwd: root,
+    env,
+    encoding: 'utf8',
+  });
+  assert.equal(inspectRes.status, 0, inspectRes.stderr);
+  assert.equal(JSON.parse(inspectRes.stdout).session, conversation);
+
+  const profileRes = spawnSync(process.execPath, [cliBin, 'context-profile', '--workspace', root, '--json'], {
+    cwd: root,
+    env,
+    encoding: 'utf8',
+  });
+  assert.equal(profileRes.status, 0, profileRes.stderr);
+  assert.equal(JSON.parse(profileRes.stdout).ok, true);
 });
 
 test('traceHtml and evalHtml render official views with served fonts, checkpoints and tool errors', async t => {
@@ -497,4 +520,32 @@ test('findAppDataDirs unions active sidecar root with discovered ~/.gemini profi
     findAppDataDirs({ ANTIGRAVITY_EXECUTABLE_DATA_DIR: join(primary, 'sidecar_data', 'context_board') }, home),
     [primary, secondary]
   );
+});
+
+test('searchConversationSummaries queries FTS5 body chunks with strict single-quoted SQL literals', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'trajectory-agy-fts-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const db = new DatabaseSync(join(root, 'conversation_summaries.db'));
+  try {
+    db.exec(`
+      CREATE VIRTUAL TABLE conversations_fts USING fts5(
+        conversation_id UNINDEXED,
+        chunk_index UNINDEXED,
+        title,
+        workspace,
+        project,
+        user_body,
+        agent_body
+      );
+    `);
+    const ins = db.prepare('INSERT INTO conversations_fts (conversation_id, chunk_index, title, workspace, project, user_body, agent_body) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    ins.run(conversation, 0, 'Architecture notes', 'file:///demo', 'demo', 'Build native desktop UI with gpui-kit', 'Confirmed gpui workspace plan');
+    ins.run(conversation, 1, 'Architecture notes', 'file:///demo', 'demo', 'Second chunk mentioning gpui', 'Details');
+  } finally {
+    db.close();
+  }
+  const hits = await searchConversationSummaries([root], 'gpui', { limit: 5 });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].id, conversation);
+  assert.match(hits[0].excerpt, /\[gpui/i);
 });

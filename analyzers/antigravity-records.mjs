@@ -106,6 +106,7 @@ const KNOWN_MODEL_FAMILIES = [
   [/^gemini[-_\s]+4[-_\s]+neon(?:\b|[-_])/i, 'Gemini 4 Neon'],
   [/^gemini[-_\s]+4[-_\s]+hydrogen(?:\b|[-_])/i, 'Gemini 4 Hydrogen'],
   [/^gemini[-_\s]+4[-_\s]+carbon(?:\b|[-_])/i, 'Gemini 4 Carbon'],
+  [/^gemini[-_\s]+4[-_\s]+argon(?:\b|[-_])/i, 'Gemini 4 Argon'],
   [/^claude[-_\s]+opus[-_\s]+5(?:[.-_\s]+5)?(?:\b|[-_])/i, 'Claude Opus 5.5'],
   [/^claude[-_\s]+sonnet[-_\s]+5(?:[.-_\s]+5)?(?:\b|[-_])/i, 'Claude Sonnet 5.5'],
   [/^claude[-_\s]+opus[-_\s]+4(?:[.-_\s]+6)?(?:\b|[-_])/i, 'Claude Opus 4.6'],

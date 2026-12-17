@@ -207,7 +207,9 @@ claude --plugin-dir ./dist/trajectory-tree-claude
 node scripts/install-antigravity.mjs
 ```
 
-需要 Node.js 24+。从仓库安装后刷新插件，在会话顶部 `+` 菜单打开「轨迹树」。在「单对话 Eval」查看缓存读取、压缩切点和工具执行数据。矩阵支持缩放、搜索和按需读取正文。
+需要 Node.js 24+。安装器将侧栏面板、三项按需技能（`ctx`、`trace-analysis`、`context-profile`）与自包含只读 CLI 一并安装到 `~/.gemini/config/plugins/trajectory-tree`（零常驻 MCP 工具开销）。刷新插件后，可在会话顶部 `+` 菜单打开「轨迹树」，或在对话中直接让 Agent 查看当前上下文水位与订阅配额、诊断会话轨迹、扫描 `GEMINI.md` / `AGENTS.md` / Skill 文本重合。
+
+仓库根目录同时提供统一只读 CLI `node bin/trajectory-tree.mjs`（支持 `doctor`、`list`、`open`、`query`、`ctx`、`context-profile`、`overview`、`install`）。
 
 ![Antigravity 用量总览，对话与模型热力图、Token 构成和输出速度](docs/media/antigravity-usage.jpg)
 

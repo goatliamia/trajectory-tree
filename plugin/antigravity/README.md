@@ -1,6 +1,6 @@
 # Antigravity · 轨迹树
 
-从仓库安装后，在会话顶部的 `+` 菜单打开「轨迹树」。侧栏提供上下文构成、轨迹树、单对话 Eval 和用量总览。上下文矩阵展示最近请求的七类可见来源，支持搜索、缩放及按需读取正文。
+从仓库安装后，在会话顶部的 `+` 菜单打开「轨迹树」侧栏，并在对话中获得按需加载的轨迹取证、静态上下文重合治理与配额快照技能（零常驻 MCP 工具定义开销）。侧栏提供上下文构成、轨迹树、单对话 Eval 和用量总览；上下文矩阵展示最近请求的七类可见来源，支持搜索、缩放及按需读取正文。
 
 「轨迹树」按用户发言划分轮次，可展开模型步骤和工具执行。「单对话 Eval」展示同一会话的缓存读取、压缩切点、工具结果及代码执行指标。两个页面按需载入，可用侧栏的刷新按钮重读会话。会话顶部保留最近请求的输出速度和上下文窗口占比。
 
@@ -18,9 +18,15 @@
 node scripts/install-antigravity.mjs
 ```
 
-默认安装到 `~/.gemini/config/plugins/trajectory-tree`，在宿主刷新插件或重启后启用。也可以用 `--dest <plugin-directory>` 指定插件目录。安装器只复制前端运行文件；不写宿主配置或会话记录，不另外安装同名全局 sidecar。
+默认安装到 `~/.gemini/config/plugins/trajectory-tree`，在宿主刷新插件或重启后启用。也可以用 `--dest <plugin-directory>` 指定插件目录。安装器会将侧栏面板、三项按需技能（`ctx`、`trace-analysis`、`context-profile`）以及自包含只读 CLI 运行时一并打包进插件目录；不直接读写 `~/.gemini/config/config.json` 或改写任何会话数据库。
 
-旧开发版若曾单独复制到 `~/.gemini/config/sidecars/context_board` 或 `~/.gemini/config/skills/ctx`，这些是独立安装项。迁移时移除确认属于旧原型的副本，避免显示两个面板或继续加载旧 `/ctx`；安装器只清理目标插件目录内能确认来自本项目的旧 skill。
+## 按需技能与统一 CLI 闭环
+
+插件不挂载常驻 MCP Server，仅通过渐进披露（Progressive Disclosure）注册三项按需技能，并在后台调用自包含只读 CLI：
+
+- **`ctx`（上下文水位与订阅配额快照）**：运行 `trajectory-tree ctx --session <conversation-id> --json`，合并本地 `gen_metadata` 最近请求 7 类构成、窗口占用、缓存命中率与 `agy usage --json` 实时订阅配额桶（剩余百分比与重置时间），并输出 `[轨迹树](sidecar://trajectory-tree/context_board/)` 胶囊以便一键展开侧栏。
+- **`trace-analysis`（轨迹取证、诊断、沉淀与报告）**：通过 `trajectory-tree query --host antigravity` 对本地 `conversations/<id>.db` 与 `conversation_summaries.db`（含 FTS5 全文索引）执行只读取证查询（`trajectory_inspect / read / search / graph`），收口到代码修复、知识沉淀（`GEMINI.md` / `AGENTS.md` / `.agents/skills/`）或离线 Geist HTML 报告。
+- **`context-profile`（静态上下文重合与精简）**：通过 `trajectory-tree context-profile --workspace <path> --json` 扫描工作区与全局 `GEMINI.md`、`AGENTS.md`、`.agents/` 及已装插件技能，使用 64 字符连续文本指纹定位跨文件重复段落与同名遮蔽，并关联近 30 天真实调用率；涉及插件开关时输出 `[<插件名>](customization://<dir>)` 链接交由用户在原生插件页切换。
 
 ## 数据口径
 
@@ -37,7 +43,7 @@ node scripts/install-antigravity.mjs
 | 输出速度 | 同时有实报输出和正数 `streaming_duration` 的请求，其输出 Token 之和除以流式生成秒数之和。页面显示计时样本数 |
 | 首 Token 等待 | 对宿主记录的 `time_to_first_token` 取算术平均。各指标独立显示样本数，缺少计时时显示「—」 |
 | 缓存回落 | 比较相邻且有输入用量记录的模型请求，保留缓存读取量、配对序号和间隔。摘要切点和模型切换作为可见线索 |
-| 运行模式 | High、Medium 和 Low 分别归入高、中、低强度。Orchestrator 请求统一归入协作模式，用实际响应模型标记调度或执行。其余显示名按原文保留，缺失值单列 |
+| 运行模式 | XHigh、High、Medium、Low、Minimal 分别归入超高、高、中、低、极低强度；底层响应模型标识（如 `gemini-4-neon`）统一归一到对应模型族列，原始标识保留在点击明细中。Orchestrator 请求统一归入协作模式并标记调度或执行 |
 | 工具 Eval | 原生执行步骤提供调用名、完成、报错和中止状态，耗时由同一步的开始和完成时间计算。仅保留调用声明时，结果和计时为未知 |
 | 原文 | 读取矩阵同版本、同会话的精确片段；快照更新后返回过期状态，不用另一个会话或截断预览冒充正文 |
 

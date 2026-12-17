@@ -8,7 +8,7 @@ import {readCodexRollout,validateCodexRollout} from '../analyzers/codex-rollout.
 import {readClaudeTranscript} from '../analyzers/claude-reader.mjs';
 import {writeHostTracePage} from './render.mjs';
 import {writeHostEvalPage,portableDiagnosis} from './eval.mjs';
-import {datasetFromNative,compactPortableDataset,datasetAtCut} from '../analyzers/portable-sources.mjs';
+import {datasetFromNative,compactPortableDataset,datasetAtCut,loadPortableSource} from '../analyzers/portable-sources.mjs';
 import {writeEvidenceFile} from '../analyzers/evidence-file.mjs';
 import {commandAttributionDetails} from '../analyzers/command-diagnosis.mjs';
 import {commandCrOptions} from '../analyzers/cr-pwsh.mjs';
@@ -31,7 +31,9 @@ export async function generateTraceView(spec,{signal}={}){
   const rollout=spec.apiOnly?null:await readCodexRollout(spec.rollout||snapshot.thread?.path,{required:!!spec.rollout,signal});
   validateCodexRollout(rollout,snapshot.thread.id);
   dataset=datasetFromNative('codex',spec.snapshot?omitCodexImageValues(snapshot):snapshot,{rollout,commandDiagnostics:evaluation,presentation:!evaluation});payload=dataset.payload;
- }else throw Error('View host must be pi, codex or claude');
+ }else if(spec.host==='antigravity'){
+  dataset=await loadPortableSource({...spec,host:'antigravity',commandDiagnostics:evaluation,presentation:!evaluation},signal);payload=dataset.payload;
+ }else throw Error('View host must be pi, codex, claude or antigravity');
  signal?.throwIfAborted();const session=payload.sessions[0].id;
  const key=createHash('sha256').update(spec.host+':'+session).digest('hex').slice(0,20);
  const output=resolve(spec.output||join(tmpdir(),'trajectory-tree',key,evaluation?'eval.html':'view.html'));

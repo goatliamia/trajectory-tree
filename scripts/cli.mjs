@@ -113,12 +113,15 @@ export function helpText() {
     '  trajectory-tree doctor [--hosts h1,h2] [--json]',
     '  trajectory-tree list [--host dsh|claude|codex|pi|antigravity] [--project cwd] [--days N] [--query text] [--limit N] [--app-server] [--no-cache] [--json]',
     '  trajectory-tree open <session-id|file> [--host h] [--eval | --code] [--lang en|zh-CN|auto] [--out file.html] [--serve] [--open] [--keep-alive] [--json]',
+    '  trajectory-tree query --host pi|codex|claude|antigravity [--session id | --thread id | --file path | --evidence path] [--tool name] [--request args.json | --args JSON]',
+    '  trajectory-tree ctx [--session id] [--workspace path] [--json]',
+    '  trajectory-tree context-profile [--workspace path] [--days 30] [--json]',
     '  trajectory-tree overview --host pi|codex|claude [--dir path] [--file path] [--thread id] [--project cwd] [--limit N] [--lang ...] [--serve] [--open] [--json]',
     '  trajectory-tree install <dsh|pi|codex|claude|antigravity|all> [--dry-run] [--dest path] [--json]',
     '  trajectory-tree --version | --help',
     '',
     'Notes:',
-    '  - All discovery commands are strictly read-only and never modify host logs.',
+    '  - All discovery and forensic query commands are strictly read-only and never modify host logs.',
     '  - Use TRAJECTORY_TREE_HOME or --cache-dir to override the local cache directory (~/.trajectory-tree).',
   ].join('\n');
 }
@@ -477,6 +480,137 @@ async function runInstall(parsed, io, options) {
   return 0;
 }
 
+async function runQuery(parsed, io, options) {
+  const [{ readFile }, { fileService, sourceOptions }, { executeTool, TOOLS }, { COMMAND_TOOL, executeCommandTool }, { commandCrOptions }] = await Promise.all([
+    import('node:fs/promises'),
+    import('../plugin/portable-tools/runtime.mjs'),
+    import('../plugin/portable-tools/tools.mjs'),
+    import('../plugin/portable-tools/command-diagnosis.mjs'),
+    import('../analyzers/cr-pwsh.mjs'),
+  ]);
+  const toolName = parsed.get('--tool') || 'trajectory_inspect';
+  if (toolName === 'schema') {
+    const tools = parsed.has('--commands') ? [COMMAND_TOOL] : TOOLS;
+    io.stdout(JSON.stringify({ tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) }));
+    return 0;
+  }
+  const rawArgv = [];
+  for (const key of ['--host', '--file', '--evidence', '--thread', '--session', '--leaf', '--capture', '--rollout', '--cr-root', '--pwsh']) {
+    const val = parsed.get(key);
+    if (val !== undefined) rawArgv.push(key, val);
+  }
+  for (const flag of ['--api-only', '--synthetic']) {
+    if (parsed.has(flag)) rawArgv.push(flag);
+  }
+  const spec = {
+    ...sourceOptions(rawArgv),
+    env: options.env,
+    home: options.home,
+    antigravityDirs: options.discoveryOptions?.antigravityDirs,
+  };
+  const commandMode = toolName === COMMAND_TOOL.name;
+  const service = fileService({ ...spec, commandDiagnostics: commandMode }, { rebuildSnapshots: true });
+  try {
+    const reqPath = parsed.get('--request');
+    const argsJson = reqPath ? await readFile(reqPath, 'utf8') : (parsed.get('--args') || '{}');
+    const args = JSON.parse(argsJson);
+    const result = commandMode
+      ? await executeCommandTool(service, args, commandCrOptions(rawArgv))
+      : await executeTool(service, toolName, args);
+    io.stdout(JSON.stringify(result));
+    return 0;
+  } finally {
+    service.dispose();
+  }
+}
+
+async function runCtx(parsed, io, options) {
+  const { buildAntigravityCtxReport } = await import('../analyzers/antigravity-context-profile.mjs');
+  const report = await buildAntigravityCtxReport({
+    sessionId: parsed.get('--session') || parsed.get('--thread') || parsed.positionals[0],
+    workspace: parsed.get('--workspace') || process.cwd(),
+    env: options.env,
+    home: options.home,
+    dirs: options.discoveryOptions?.antigravityDirs,
+  });
+  if (parsed.has('--json')) {
+    io.stdout(JSON.stringify({ ok: true, ...report }, null, 2));
+    return 0;
+  }
+  const lines = [];
+  if (report.conversation) {
+    const c = report.conversation;
+    const occ = c.occupancy
+      ? `${c.occupancy.used?.toLocaleString() ?? '—'} / ${c.occupancy.capacity.toLocaleString()} (${c.occupancy.percent?.toFixed(1) ?? '—'}%, ${c.occupancy.basis})`
+      : `${c.currentWindowTokens?.toLocaleString() ?? '—'} tokens`;
+    lines.push(
+      `Antigravity Conversation: ${c.title} (${c.id})`,
+      `  Window occupancy: ${occ}   Cache hit: ${c.cacheHitRate != null ? c.cacheHitRate + '%' : '—'}   Turns: ${c.turns} (${c.requests} requests)`,
+      `  Throughput: ${c.currentTps != null ? c.currentTps.toFixed(1) + ' tok/s' : '—'} (avg ${c.averageTps != null ? c.averageTps.toFixed(1) + ' tok/s' : '—'})`,
+    );
+    if (c.contextTotals) {
+      const parts = Object.entries(c.contextTotals)
+        .filter(([k, v]) => k !== 'total' && v > 0)
+        .map(([k, v]) => `${k}=${v.toLocaleString()}`)
+        .join('  ');
+      lines.push(`  7-Category latest prompt (~${c.contextTotals.total.toLocaleString()} est): ${parts}`);
+    }
+  } else {
+    lines.push('No local Antigravity conversation found.');
+  }
+  if (report.quota?.available && report.quota.groups.length) {
+    lines.push('', 'Subscription Quota (agy usage):');
+    for (const g of report.quota.groups) {
+      for (const b of g.buckets) {
+        const status = b.disabled ? 'disabled' : b.remainingPercent != null ? `${b.remainingPercent}% remaining` : '—';
+        lines.push(`  ${g.name} · ${b.name}: ${status}${b.resetTime ? ' (resets ' + b.resetTime + ')' : ''}`);
+      }
+    }
+  }
+  lines.push('', `Sidecar: ${report.sidecarLink}`);
+  io.stdout(lines.join('\n'));
+  return 0;
+}
+
+async function runContextProfile(parsed, io, options) {
+  const { scanAntigravityContextProfile } = await import('../analyzers/antigravity-context-profile.mjs');
+  const days = parsed.get('--days') ? Number(parsed.get('--days')) : 30;
+  const profile = await scanAntigravityContextProfile({
+    workspace: parsed.get('--workspace') || process.cwd(),
+    env: options.env,
+    home: options.home,
+    days,
+    dirs: options.discoveryOptions?.antigravityDirs,
+  });
+  if (parsed.has('--json')) {
+    io.stdout(JSON.stringify({ ok: true, ...profile }, null, 2));
+    return 0;
+  }
+  const s = profile.summary;
+  const lines = [
+    `Antigravity Context Profile — ${profile.workspace}`,
+    `  Rules: ${s.rules} (~${s.startupRuleTokens.toLocaleString()} startup tokens)   User skills: ${s.userSkills} (~${s.userSkillCatalogTokens.toLocaleString()} catalog tokens)   Plugins: ${s.plugins}`,
+    `  Overlaps (>=64 chars): ${s.overlapPairs} non-reference pairs (${s.referencePairs} explicit skill references)   Duplicate skill names: ${s.duplicateSkills}`,
+    `  Observed sessions (${s.windowDays}d): ${s.observedSessions}`,
+  ];
+  if (profile.duplicateSkills.length) {
+    lines.push('', 'Duplicate skill names across scopes:');
+    for (const dup of profile.duplicateSkills) {
+      lines.push(`  - ${dup.name}: ${dup.occurrences.map(o => `${o.scope}${o.pluginDir ? '(' + o.pluginDir + ')' : ''}`).join(' vs ')}`);
+    }
+  }
+  const actionable = profile.overlaps.filter(p => !p.reference).slice(0, 8);
+  if (actionable.length) {
+    lines.push('', 'Top contiguous text overlaps:');
+    for (const p of actionable) {
+      const m = p.matches[0];
+      lines.push(`  - [${p.kind}, ${p.characters} chars] ${p.left.name} (${m?.leftLines || ''}) <-> ${p.right.name} (${m?.rightLines || ''})`);
+    }
+  }
+  io.stdout(lines.join('\n'));
+  return 0;
+}
+
 export async function runCli(argv, options = {}) {
   const io = {
     stdout: options.stdout ?? (line => console.log(line)),
@@ -497,6 +631,9 @@ export async function runCli(argv, options = {}) {
       case 'doctor': return await runDoctor(parsed, io, options);
       case 'list': return await runList(parsed, io, options);
       case 'open': return await runOpen(parsed, io, options);
+      case 'query': return await runQuery(parsed, io, options);
+      case 'ctx': return await runCtx(parsed, io, options);
+      case 'context-profile': return await runContextProfile(parsed, io, options);
       case 'overview': return await runOverview(parsed, io, options);
       case 'install': return await runInstall(parsed, io, options);
       default:

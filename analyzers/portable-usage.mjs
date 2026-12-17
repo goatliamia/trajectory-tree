@@ -7,9 +7,13 @@ export function usageSettlements(rows) {
 
 export function usageRow(host, row) {
   const usage = row.usage || {};
-  if (host === 'pi' || host === 'claude') {
-    const input = ['input', 'cacheRead', 'cacheWrite'].every(key => valid(usage[key]))
-      ? usage.input + usage.cacheRead + usage.cacheWrite : null;
+  if (host === 'pi' || host === 'claude' || host === 'antigravity') {
+    const input = valid(usage.promptTokens)
+      ? usage.promptTokens
+      : host === 'antigravity' && valid(usage.input) && valid(usage.cacheRead)
+        ? usage.input + usage.cacheRead + (valid(usage.cacheWrite) ? usage.cacheWrite : 0)
+        : ['input', 'cacheRead', 'cacheWrite'].every(key => valid(usage[key]))
+          ? usage.input + usage.cacheRead + usage.cacheWrite : null;
     return {
       input,
       uncachedInput: valid(usage.input) ? usage.input : null,

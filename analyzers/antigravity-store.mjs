@@ -50,7 +50,7 @@ export async function conversationCatalog(dirs = findAppDataDirs()) {
     try {
       db = new DatabaseSync(path, { readOnly: true });
       const columns = new Set(db.prepare('PRAGMA table_info(conversation_summaries)').all().map(r => r.name));
-      const extra = ['project_id', 'workspace_uris', 'parent_conversation_id', 'agent_name', 'created_at', 'modified_at'].filter(key => columns.has(key));
+      const extra = ['project_id', 'workspace_uris', 'parent_conversation_id', 'agent_name', 'step_count', 'last_modified_time'].filter(key => columns.has(key));
       const names = new Map();
       for (const row of db.prepare('SELECT ' + ['conversation_id', 'substr(title,1,160) AS title', ...extra].join(',') + ' FROM conversation_summaries').iterate()) {
         let workspace = '';
@@ -71,8 +71,8 @@ export async function conversationCatalog(dirs = findAppDataDirs()) {
           projectName: names.get(project),
           parent: row.parent_conversation_id || '',
           agentName: row.agent_name || '',
-          createdAt: row.created_at ? Date.parse(row.created_at) || null : null,
-          modifiedAt: row.modified_at ? Date.parse(row.modified_at) || null : null,
+          stepCount: Number.isInteger(row.step_count) ? row.step_count : null,
+          modifiedAt: row.last_modified_time ? Date.parse(row.last_modified_time) || null : null,
         });
       }
       if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_parents'").get()) {
@@ -104,9 +104,9 @@ export async function searchConversationSummaries(dirs = findAppDataDirs(), quer
       const hasFts = db.prepare("SELECT 1 FROM sqlite_master WHERE name='conversations_fts'").get();
       if (!hasFts) continue;
       const rows = db.prepare(
-        'SELECT conversation_id, substr(title, 1, 160) AS title, snippet(conversations_fts, -1, "[", "]", "…", 18) AS excerpt ' +
+        "SELECT conversation_id, substr(title, 1, 160) AS title, snippet(conversations_fts, -1, '[', ']', '…', 18) AS excerpt " +
         'FROM conversations_fts WHERE conversations_fts MATCH ? LIMIT ?'
-      ).all(ftsQuery, Math.max(1, Math.min(200, limit)));
+      ).all(ftsQuery, Math.max(20, Math.min(800, limit * 4)));
       for (const row of rows) {
         if (row?.conversation_id && !matches.has(row.conversation_id)) {
           matches.set(row.conversation_id, {

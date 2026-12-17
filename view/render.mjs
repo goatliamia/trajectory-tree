@@ -11,7 +11,7 @@ import { editorMarkup, draftOptions, evalAsset } from '../plugin/analysis-view/l
 export function writeHostTracePage(payload, output, { locale, diagnosis } = {}) {
   locale = locale === 'auto' ? 'auto' : normalizeLocale(locale);
   payload = { ...payload, traceCapabilities: hostCapabilities(payload) };
-  const label = {pi:'Pi',codex:'Codex',claude:'Claude Code'}[payload.host];
+  const label = {pi:'Pi',codex:'Codex',claude:'Claude Code',antigravity:'Antigravity'}[payload.host];
   if (!label) throw Error('Unsupported trace host');
   const assets = readTracePresentation();
   let template = assets.template.replace(/<title>[^<]*<\/title>/, '<title>' + label + ' · 会话分析</title>')

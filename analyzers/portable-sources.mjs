@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { adaptPiSession, piSessionPath } from './pi-adapter.mjs';
 import { readPiSession } from './pi-reader.mjs';
 import { adaptCodexThread } from './codex-adapter.mjs';
@@ -7,7 +9,10 @@ import { omitCodexImages, omitCodexImageValues } from './codex-images.mjs';
 import { readCodexRollout, validateCodexRollout } from './codex-rollout.mjs';
 import { readClaudeTranscript } from './claude-reader.mjs';
 import { projectClaudeTranscript, finalizeClaudeDataset } from './claude-adapter.mjs';
-import { commandScript } from '../lib/tool-attribution.mjs';
+import { buildAntigravityDataset } from './antigravity-adapter.mjs';
+import { findAppDataDirs, listConversations, resolveConversation } from './antigravity-store.mjs';
+import { discoverAntigravitySessions } from './host-discovery.mjs';
+import { commandScript, powerShellScript } from '../lib/tool-attribution.mjs';
 import {readEvidenceFile} from './evidence-file.mjs';
 
 export const hash = value => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex');
@@ -65,6 +70,195 @@ export function datasetAtCut(data, cut) {
   const logId = data.host + ':' + data.session + ':cut:' + fingerprint.slice(0, 24);
   const session = { ...source, lastSeq: cut, turns, overview: { ...source.overview, episodes } };
   return { ...data, cut, logId, fingerprint, records, payload: { ...data.payload, sessions: [session], context: scoped } };
+}
+
+function parseJsonOrRaw(raw) {
+  if (raw == null || typeof raw !== 'string') return raw;
+  try { return JSON.parse(raw); } catch { return raw; }
+}
+
+export function datasetFromAntigravity(ds, options = {}) {
+  const payload = structuredClone(ds.payload);
+  const session = payload.sessions[0];
+  const records = new Map();
+  const commandScripts = options.commandDiagnostics ? new Map() : null;
+  function add(seq, body, metadata = {}, original = body) {
+    if (!Number.isSafeInteger(seq)) return;
+    const safe = visible(body);
+    const { arguments: _arguments, ...rest } = metadata;
+    records.set(seq, { seq, body: safe, nativeHash: hash(original), ...rest });
+  }
+  for (const b of payload.context.boundaries || []) {
+    const text = ds.checkpointsBySeq?.get(b.seq) ?? '';
+    add(b.seq, { text, summaryUsage: b.detail?.summaryUsage ?? null }, {
+      kind: 'checkpoint',
+      turn: b.turn,
+      time: b.time,
+      native: { stepIndex: b.seq, type: 'CHECKPOINT' },
+      source: 'antigravity-transcript',
+    });
+  }
+  for (const turn of session.turns) {
+    for (const prompt of turn.prompts) {
+      const text = ds.promptsBySeq?.get(prompt.seq) ?? prompt.text ?? '';
+      add(prompt.seq, { text }, {
+        kind: 'user',
+        turn: turn.number,
+        time: prompt.time ?? turn.start,
+        native: { stepIndex: prompt.seq, type: 'USER_INPUT' },
+        source: 'antigravity-transcript',
+      });
+    }
+    for (const step of turn.steps) {
+      const reply = ds.repliesBySeq?.get(step.seq) ?? step.reply?.text ?? '';
+      add(step.seq, {
+        text: reply,
+        model: step.model,
+        mode: step.mode,
+        ...(step.declaredTools?.length ? { declaredTools: step.declaredTools } : {}),
+      }, {
+        kind: 'assistant',
+        turn: turn.number,
+        step: step.number,
+        time: step.start,
+        native: { stepIndex: step.seq, type: 'PLANNER_RESPONSE' },
+        source: ds.nativeUnavailable ? 'antigravity-transcript' : 'antigravity-db',
+      });
+      for (const call of step.calls) {
+        const rawArgs = ds.argumentsBySeq?.get(call.seq) ?? call.args?.text ?? '';
+        const parsedArgs = parseJsonOrRaw(rawArgs);
+        const fullOutput = ds.outputsBySeq?.get(call.seq) ?? ds.resultsBySeq?.get(call.seq) ?? call.result?.text ?? '';
+        if (commandScripts && call.nativeName === 'run_command') {
+          const cmdText = parsedArgs && typeof parsedArgs === 'object' ? parsedArgs.CommandLine : undefined;
+          const script = powerShellScript(cmdText, 'run_command', 'pwsh');
+          if (script) commandScripts.set(call.id, { line: call.seq, ...script });
+        }
+        add(call.seq, {
+          name: call.nativeName,
+          arguments: visible(parsedArgs, true),
+          content: fullOutput,
+          result: fullOutput,
+          status: call.status,
+          error: call.error ?? null,
+        }, {
+          kind: 'call',
+          name: call.nativeName,
+          turn: turn.number,
+          step: step.number,
+          time: call.start,
+          resultSeq: call.resultSeq,
+          arguments: visible(parsedArgs, true),
+          native: { stepIndex: call.seq, callId: call.id, type: 'GENERIC' },
+          source: call.source || 'antigravity-db',
+        }, { name: call.nativeName, arguments: rawArgs, result: fullOutput, status: call.status });
+      }
+    }
+  }
+  const scope = payload.context.scope;
+  if (scope?.tools?.length) {
+    const scopeHash = hash(scope);
+    const { tools, ...metadata } = scope;
+    add(session.lastSeq + 1, {
+      ...metadata,
+      configuredTools: tools.map(t => ({ name: t.name, active: t.active, exposure: t.exposure })),
+    }, { kind: 'scope', source: scope.source, native: { scopeHash, observedAt: scope.observedAt } });
+    tools.forEach((tool, i) => add(session.lastSeq + 2 + i, tool, {
+      kind: 'definition',
+      name: tool.name,
+      source: scope.source,
+      native: { scopeHash, tool: tool.name, observedAt: scope.observedAt },
+    }));
+  }
+  const all = [...records.values()].sort((a, b) => a.seq - b.seq);
+  if (!options.presentation) compactPresentation(payload);
+  const fingerprint = hash({
+    host: 'antigravity',
+    session: session.id,
+    records: all.map(r => [r.seq, r.nativeHash]),
+    usage: payload.context.usage,
+    current: payload.context.current,
+  });
+  return {
+    host: 'antigravity',
+    session: session.id,
+    payload,
+    records: all,
+    fingerprint,
+    logId: `antigravity:${session.id}:${fingerprint.slice(0, 16)}`,
+    synthetic: false,
+    ...(ds.cacheCompaction ? { cacheCompaction: ds.cacheCompaction } : {}),
+    ...(commandScripts ? { commandScripts: Object.fromEntries(commandScripts) } : {}),
+  };
+}
+
+async function resolveAntigravityLocator(spec, signal) {
+  if (spec.locator?.dbPath || spec.locator?.transcriptPath) {
+    return {
+      conversationId: spec.locator.id || spec.session || spec.thread,
+      dbPath: spec.locator.dbPath,
+      transcriptPath: spec.locator.transcriptPath,
+      title: spec.title || '',
+    };
+  }
+  if (spec.file) {
+    const full = resolve(spec.file);
+    if (/\.db$/i.test(full)) {
+      const id = basename(full, '.db');
+      const appData = dirname(dirname(full));
+      const logs = join(appData, 'brain', id, '.system_generated', 'logs');
+      const fullLog = join(logs, 'transcript_full.jsonl');
+      const compactLog = join(logs, 'transcript.jsonl');
+      return {
+        conversationId: id,
+        dbPath: full,
+        transcriptPath: existsSync(fullLog) ? fullLog : existsSync(compactLog) ? compactLog : null,
+        title: spec.title || '',
+      };
+    }
+    const logsDir = dirname(full);
+    const id = basename(logsDir) === 'logs' && basename(dirname(logsDir)) === '.system_generated'
+      ? basename(dirname(dirname(logsDir)))
+      : (spec.session || spec.thread || basename(full, '.jsonl'));
+    let appData = dirname(logsDir);
+    while (appData && appData !== dirname(appData) && basename(appData) !== 'brain') appData = dirname(appData);
+    const rootDir = basename(appData) === 'brain' ? dirname(appData) : null;
+    const dbCandidate = rootDir ? join(rootDir, 'conversations', `${id}.db`) : null;
+    return {
+      conversationId: id,
+      dbPath: dbCandidate && existsSync(dbCandidate) ? dbCandidate : null,
+      transcriptPath: full,
+      title: spec.title || '',
+    };
+  }
+  const target = spec.session || spec.thread || spec.env?.ANTIGRAVITY_CONVERSATION_ID || process.env.ANTIGRAVITY_CONVERSATION_ID;
+  if (!target) throw Error('Provide --session/--thread/--file or run inside an Antigravity conversation');
+  const fastDirs = spec.antigravityDirs ?? findAppDataDirs(spec.env, spec.home, { includeAllProfiles: !spec.env?.ANTIGRAVITY_APP_DATA_DIR });
+  const fastHit = resolveConversation(target, listConversations(fastDirs));
+  if (fastHit) {
+    return {
+      conversationId: fastHit.id,
+      dbPath: fastHit.dbPath,
+      transcriptPath: fastHit.path,
+      title: spec.title || '',
+    };
+  }
+  const discovered = await discoverAntigravitySessions({
+    env: spec.env,
+    home: spec.home,
+    antigravityDirs: spec.antigravityDirs,
+    signal,
+  });
+  const exact = discovered.sessions.filter(s => s.id === target);
+  const matches = exact.length ? exact : discovered.sessions.filter(s => s.id.startsWith(target));
+  if (!matches.length) throw Error(`No Antigravity conversation found matching "${target}"`);
+  if (matches.length > 1) throw Error(`Ambiguous Antigravity conversation prefix "${target}" (${matches.length} matches)`);
+  const hit = matches[0];
+  return {
+    conversationId: hit.id,
+    dbPath: hit.locator.dbPath,
+    transcriptPath: hit.locator.transcriptPath,
+    title: hit.title,
+  };
 }
 
 export function datasetFromNative(host, native, options = {}) {
@@ -186,7 +380,12 @@ export async function loadPortableSource(spec, signal) {
   if (spec.evidenceFile) return readEvidenceFile(spec.evidenceFile,spec.host,signal);
   if (spec.host === 'pi') return datasetFromNative('pi', spec.input || await readPiSession(spec.file, { ...spec, signal }));
   if (spec.host === 'claude') return datasetFromNative('claude', spec.input || await readClaudeTranscript(spec.file, { signal }));
-  if (spec.host !== 'codex') throw Error('Supported hosts: pi, codex, claude');
+  if (spec.host === 'antigravity') {
+    const loc = await resolveAntigravityLocator(spec, signal);
+    const ds = await buildAntigravityDataset(loc);
+    return datasetFromAntigravity(ds, { presentation: spec.presentation, commandDiagnostics: spec.commandDiagnostics });
+  }
+  if (spec.host !== 'codex') throw Error('Supported hosts: pi, codex, claude, antigravity');
   const snapshot = spec.snapshot || (spec.file ? await readCodexSnapshot(spec.file, { signal }) : await readCodexThread(spec.thread, { signal }));
   let rollout = spec.rolloutText;
   if (!spec.apiOnly && rollout === undefined) rollout = await readCodexRollout(spec.rollout || snapshot.thread.path, { required: !!spec.rollout, signal });

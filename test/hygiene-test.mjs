@@ -37,6 +37,7 @@ test('portable host skills contain no DSH-specific terminology or host tags', ()
     'plugin/codex/skills',
     'plugin/claude/skills',
     'plugin/portable-tools/skills',
+    'plugin/antigravity/skills',
     '.agents/skills',
     'dist/trajectory-tree-codex/skills',
     'dist/trajectory-tree-claude/skills',
