@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+
+if (!existsSync('.dsh/skill-review/graph-data.json')) {
+  console.log('SKIP local .dsh/skill-review/graph-data.json not present');
+  process.exit(0);
+}
 
 const data = JSON.parse(readFileSync('.dsh/skill-review/graph-data.json', 'utf8'));
 assert.equal(data.synthetic, true);

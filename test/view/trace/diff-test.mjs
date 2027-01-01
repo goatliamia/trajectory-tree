@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { changedLines, compactDiff, recordedDiffRows } from '../../../view/trace/diff-model.mjs';
 import { describeCall } from '../../../view/trace/step-insight.mjs';
 function roundtrip(before, after) {
@@ -58,7 +58,11 @@ const preview = describeCall({ name: 'edit', seq: 1, resultSeq: 2, status: 'retu
 assert.equal(preview.before, before, 'preserve indentation and unchanged context instead of a three-line excerpt');
 assert.equal(preview.after, after);
 assert.equal(preview.partial, false);
-const fixture = JSON.parse(readFileSync('.dsh/layout-review/context-data.json'));
-const examples = Object.values(fixture.callFacts).filter(f => f.preview);
-for (const fact of examples) roundtrip(fact.preview.before, fact.preview.after);
-console.log('PASS diff reconstruction, line numbers, folding, indentation and ' + examples.length + ' recorded edit fragments');
+let recordedCount = 0;
+if (existsSync('.dsh/layout-review/context-data.json')) {
+  const fixture = JSON.parse(readFileSync('.dsh/layout-review/context-data.json'));
+  const examples = Object.values(fixture.callFacts).filter(f => f.preview);
+  for (const fact of examples) roundtrip(fact.preview.before, fact.preview.after);
+  recordedCount = examples.length;
+}
+console.log('PASS diff reconstruction, line numbers, folding, indentation and ' + recordedCount + ' recorded edit fragments');

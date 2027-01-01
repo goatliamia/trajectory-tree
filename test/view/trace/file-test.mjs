@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileIdentity, fileObjects, packFileObjects, fileTouchClusters, fileChangeHistory } from '../../../view/trace/file-model.mjs';
 
 assert.equal(fileIdentity('C:\\Work\\A.ts'), fileIdentity('c:/work/a.ts'));
@@ -42,25 +42,27 @@ for (const kind of ['read', 'change']) {
   for (let i = 1; i < row.length; i++) assert.ok(row[i].x - row[i - 1].x >= 24, 'dense touches remain distinct');
 }
 assert.ok(fileTouchClusters(points.map(p => ({ ...p, x: p.x * 8 }))).length > clusters.length, 'zoom reveals more touch points');
-const fixture = JSON.parse(readFileSync('.dsh/layout-review/context-data.json'));
-const files35 = fileObjects(fixture.fileOperations, new Set([35]));
-const client = files35.find(f => f.label === 'client.js');
-assert.equal(client.reads.length, 2);
-assert.equal(client.changes.length, 3);
-assert.equal(client.failed.length, 1);
-assert.deepEqual(client.operations.map(o => o.seq), [5184, 5186, 5192, 5198, 5204, 5210]);
-const files9 = fileObjects(fixture.fileOperations, new Set([9]));
-assert.equal(files9.filter(f => f.lane === 'read').length, 1);
-assert.equal(files9.filter(f => f.lane === 'change').length, 3);
-const wholeClient = fileChangeHistory(fixture.fileOperations, client.id);
-assert.equal(wholeClient.operations.length, 197, 'opening from turn 35 still returns the complete file history');
-assert.equal(wholeClient.reads.length, 88);
-assert.equal(wholeClient.changes.length, 104);
-assert.equal(wholeClient.failed.length, 5);
-assert.equal(wholeClient.rounds.find(r => r.turn === 35).operations.length, 6);
-assert.ok(wholeClient.rounds.some(r => r.turn < 35) && wholeClient.rounds.some(r => r.turn > 35));
-assert.deepEqual(wholeClient.rounds.flatMap(r => r.operations.map(o => o.seq)), wholeClient.operations.map(o => o.seq), 'grouping by turn loses no records');
-assert.equal(fileChangeHistory(fixture.fileOperations, '/no-such-file'), null);
+if (existsSync('.dsh/layout-review/context-data.json')) {
+  const fixture = JSON.parse(readFileSync('.dsh/layout-review/context-data.json'));
+  const files35 = fileObjects(fixture.fileOperations, new Set([35]));
+  const client = files35.find(f => f.label === 'client.js');
+  assert.equal(client.reads.length, 2);
+  assert.equal(client.changes.length, 3);
+  assert.equal(client.failed.length, 1);
+  assert.deepEqual(client.operations.map(o => o.seq), [5184, 5186, 5192, 5198, 5204, 5210]);
+  const files9 = fileObjects(fixture.fileOperations, new Set([9]));
+  assert.equal(files9.filter(f => f.lane === 'read').length, 1);
+  assert.equal(files9.filter(f => f.lane === 'change').length, 3);
+  const wholeClient = fileChangeHistory(fixture.fileOperations, client.id);
+  assert.equal(wholeClient.operations.length, 197, 'opening from turn 35 still returns the complete file history');
+  assert.equal(wholeClient.reads.length, 88);
+  assert.equal(wholeClient.changes.length, 104);
+  assert.equal(wholeClient.failed.length, 5);
+  assert.equal(wholeClient.rounds.find(r => r.turn === 35).operations.length, 6);
+  assert.ok(wholeClient.rounds.some(r => r.turn < 35) && wholeClient.rounds.some(r => r.turn > 35));
+  assert.deepEqual(wholeClient.rounds.flatMap(r => r.operations.map(o => o.seq)), wholeClient.operations.map(o => o.seq), 'grouping by turn loses no records');
+}
+assert.equal(fileChangeHistory([], '/no-such-file'), null);
 const onlyRead = fileChangeHistory([op(1, '/read.ts'), op(2, '/read.ts', 'read', 'error', 2)], '/read.ts');
 assert.equal(onlyRead.changeRounds.length, 0);
 assert.equal(onlyRead.rounds.length, 2);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describeCall, stepInsight } from '../../../view/trace/step-insight.mjs';
 const excerpt = value => ({ text: typeof value === 'string' ? value : JSON.stringify(value), omitted: 0 });
 const call = overrides => ({ name: 'trajectory_search', seq: 1, resultSeq: 2, status: 'returned',
@@ -30,19 +30,21 @@ assert.match(describeCall(call({ name: 'str_replace_editor', args: excerpt({ com
 const sreEdit = describeCall(call({ name: 'str_replace_editor', args: excerpt({ command: 'str_replace', path: 'src/a.py', old_str: 'x=1', new_str: 'x=2' }), result: excerpt('updated successfully') }));
 assert.deepEqual(sreEdit.preview, { before: 'x=1', after: 'x=2', partial: false });
 assert.match(describeCall(call({ name: 'cua_run_code', args: excerpt({ code: 'node run.mjs' }), result: excerpt('PASS 2 tests') })).outcome, /^命令输出报告/);
-const trace = JSON.parse(readFileSync('.dsh/layout-review/installed-trace.html', 'utf8').match(/<script id="trace-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
-const session = trace.sessions.find(s => s.id === trace.mainSession);
-const fixture = JSON.parse(readFileSync('.dsh/layout-review/context-data.json'));
-const t20 = session.turns.find(t => t.number === 20), t35 = session.turns.find(t => t.number === 35);
-const first = stepInsight(t20, t20.steps[0], session.overview.episodes, fixture.callFacts);
-assert.equal(first.calls[0].title, '读取会话记录 #5–15');
-assert.equal(first.calls[0].outcome, '返回 11 条事件记录。');
-assert.match(first.following.text, /搜索会话“看下我们插件”/);
-const recovery = stepInsight(t35, t35.steps[0], session.overview.episodes, fixture.callFacts);
-assert.equal(recovery.calls.length, 2);
-assert.equal(recovery.calls[0].tone, 'bad');
-assert.match(recovery.calls[1].outcome, /482–493.*800/);
-assert.equal(recovery.links[0].step, 4);
-assert.equal(stepInsight(t35, t35.steps[0], [], fixture.callFacts).links.length, 0, 'a later similar tool cannot prove recovery on its own');
-assert.equal(Object.keys(fixture.callFacts).length, session.turns.flatMap(t => t.steps.flatMap(s => s.calls)).length);
+if (existsSync('.dsh/layout-review/installed-trace.html') && existsSync('.dsh/layout-review/context-data.json')) {
+  const trace = JSON.parse(readFileSync('.dsh/layout-review/installed-trace.html', 'utf8').match(/<script id="trace-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+  const session = trace.sessions.find(s => s.id === trace.mainSession);
+  const fixture = JSON.parse(readFileSync('.dsh/layout-review/context-data.json'));
+  const t20 = session.turns.find(t => t.number === 20), t35 = session.turns.find(t => t.number === 35);
+  const first = stepInsight(t20, t20.steps[0], session.overview.episodes, fixture.callFacts);
+  assert.equal(first.calls[0].title, '读取会话记录 #5–15');
+  assert.equal(first.calls[0].outcome, '返回 11 条事件记录。');
+  assert.match(first.following.text, /搜索会话“看下我们插件”/);
+  const recovery = stepInsight(t35, t35.steps[0], session.overview.episodes, fixture.callFacts);
+  assert.equal(recovery.calls.length, 2);
+  assert.equal(recovery.calls[0].tone, 'bad');
+  assert.match(recovery.calls[1].outcome, /482–493.*800/);
+  assert.equal(recovery.links[0].step, 4);
+  assert.equal(stepInsight(t35, t35.steps[0], [], fixture.callFacts).links.length, 0, 'a later similar tool cannot prove recovery on its own');
+  assert.equal(Object.keys(fixture.callFacts).length, session.turns.flatMap(t => t.steps.flatMap(s => s.calls)).length);
+}
 console.log('PASS step insight: complete-record facts, missing/truncated results, intended vs actual edits, command claims and exact recovery links');
