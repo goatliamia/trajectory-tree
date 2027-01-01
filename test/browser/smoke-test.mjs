@@ -574,7 +574,7 @@ async function checkStreamingOverview(page) {
 
 for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
   test(name + ' opens the shared trace and Eval with scoped host actions', { timeout: 90_000 }, async t => {
-    const browser = await engine.launch();
+    const browser = await engine.launch(name === 'chromium' && process.env.TRAJECTORY_BROWSER_CHANNEL ? { channel: process.env.TRAJECTORY_BROWSER_CHANNEL } : {});
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
     page.setDefaultTimeout(10_000);
@@ -606,7 +606,7 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
   // Windows WebKit can spend several seconds on each input action for file URLs.
   const offlineTimeout = name === 'webkit' && process.platform === 'win32' ? 180_000 : 90_000;
   test(name + ' opens the standalone command diagnostics file', { timeout: offlineTimeout }, async t => {
-    const browser = await engine.launch();
+    const browser = await engine.launch(name === 'chromium' && process.env.TRAJECTORY_BROWSER_CHANNEL ? { channel: process.env.TRAJECTORY_BROWSER_CHANNEL } : {});
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
     const errors = [];

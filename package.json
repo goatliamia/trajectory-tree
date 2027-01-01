@@ -14,8 +14,11 @@
     "cli": "node bin/trajectory-tree.mjs",
     "doctor": "node bin/trajectory-tree.mjs doctor",
     "list": "node bin/trajectory-tree.mjs list",
+    "lint": "oxlint",
     "test": "node scripts/run-tests.mjs",
     "test:discovery": "node --test test/analyzers/host-discovery-test.mjs test/cli-test.mjs",
+    "test:dsh-e2e": "node scripts/verify-dsh-e2e.mjs",
+    "test:dsh-e2e:browser": "node scripts/verify-dsh-e2e.mjs --browser",
     "test:hygiene": "node --test test/hygiene-test.mjs test/complexity/architecture-invariants-test.mjs"
   },
   "license": "MIT"
