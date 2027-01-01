@@ -101,7 +101,7 @@ export class OverviewSqliteIndex {
       this.db = db;
       this.stmts = {
         get: db.prepare(
-          'SELECT version, revision, models_json, summary_json FROM sessions WHERE session_id = ? AND cwd = ?'
+          'SELECT version, revision, models_json, summary_json, byte_size FROM sessions WHERE session_id = ? AND cwd = ?'
         ),
         getEntry: db.prepare(
           'SELECT version, revision, file_size, byte_offset, last_seq, boundary_crc32, models_json, summary_json, checkpoint_json, updated_at '
@@ -117,6 +117,7 @@ export class OverviewSqliteIndex {
           + 'byte_size=excluded.byte_size, updated_at=excluded.updated_at'
         ),
         stats: db.prepare('SELECT COUNT(*) AS cnt, COALESCE(SUM(byte_size), 0) AS total FROM sessions'),
+        knownIds: db.prepare('SELECT session_id FROM sessions WHERE version = ?'),
         oldest: db.prepare('SELECT session_id, cwd, byte_size FROM sessions ORDER BY updated_at ASC LIMIT ?'),
         del: db.prepare('DELETE FROM sessions WHERE session_id = ? AND cwd = ?'),
       };
@@ -185,7 +186,7 @@ export class OverviewSqliteIndex {
       const models = JSON.parse(row.models_json);
       const data = JSON.parse(row.summary_json);
       if (!Array.isArray(models)) return null;
-      return { version: row.version, id, cwd, revision: row.revision, data, models };
+      return { version: row.version, id, cwd, revision: row.revision, data, models, byteSize: row.byte_size };
     } catch (error) {
       signal?.throwIfAborted();
       if (isCorruptionError(error)) this._resetCorrupt();
@@ -316,6 +317,17 @@ export class OverviewSqliteIndex {
         try { writeAll(); } catch {}
       }
     }
+  }
+
+  getKnownIdSet() {
+    const set = new Set();
+    if (!this._ensureOpen()) return set;
+    try {
+      for (const row of this.stmts.knownIds.iterate(this.version)) set.add(row.session_id);
+    } catch (error) {
+      if (isCorruptionError(error)) this._resetCorrupt();
+    }
+    return set;
   }
 
   stats() {

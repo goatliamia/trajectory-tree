@@ -499,6 +499,80 @@ test('ProjectorPool (LPT worker pool) matches single-thread projectOverviewFromF
       JSON.parse(JSON.stringify(firstValid)),
       'SQLite WAL warm reload matches cold direct projection exactly'
     );
+
+    // Warm-first ordering + permanent format error caching + parent-with-children fallback.
+    const dbPath2 = join(dir, 'service-v2.sqlite');
+    const idxSeed = new OverviewSqliteIndex(dbPath2, 'v-test');
+    const warmData = JSON.parse(JSON.stringify(firstValid));
+    delete warmData.project;
+    await idxSeed.put('warm-hit', '/repo', 'rev-warm', warmData, [], null);
+    assert.ok(idxSeed.getKnownIdSet().has('warm-hit'));
+    const warmRow = await idxSeed.get('warm-hit', '/repo', 'rev-warm');
+    assert.ok(Number.isFinite(warmRow.byteSize) && warmRow.byteSize > 0);
+    idxSeed.close();
+
+    const legacyParentPath = join(dir, 'legacy-parent.v2.jsonl.zstd');
+    await writeFile(legacyParentPath, makeV4ZstdFrame([{ type: 'session', version: 2, id: 'legacy-parent', createdAt: t0, cwd: '/repo' }]));
+    const brokenV0Path = join(dir, 'broken.jsonl.zstd');
+    await writeFile(brokenV0Path, makeV4ZstdFrame([{ type: 'session', version: 0, id: 'broken-v0', createdAt: t0, cwd: '/repo' }]));
+
+    const fileMap2 = new Map([
+      ['cold-v4', { path: jobs[0].filePath, sizeBytes: jobs[0].sizeBytes, revision: jobs[0].revision }],
+      ['warm-hit', { path: jobs[0].filePath, sizeBytes: jobs[0].sizeBytes, revision: 'rev-warm' }],
+      ['legacy-parent', { path: legacyParentPath, sizeBytes: 128, revision: 'rev-lp' }],
+      ['broken-v0', { path: brokenV0Path, sizeBytes: 64, revision: 'rev-broken' }],
+    ]);
+    const persistence2 = {
+      list: async () => [
+        { header: { id: 'child-1', parentSession: 'legacy-parent' } },
+      ],
+      stat: async id => {
+        const entry = fileMap2.get(id);
+        return entry ? { revision: entry.revision, sizeBytes: entry.sizeBytes, location: { kind: 'jsonl', path: entry.path } } : undefined;
+      },
+    };
+    const ctx2 = { get: name => name === 'sessionPersistence' ? persistence2 : null };
+    const observed2 = [];
+    const makeService2 = () => new OverviewService(ctx2, {
+      disk: new OverviewSqliteIndex(dbPath2, 'v-test'),
+      queue: new TraceQueue(1),
+      timeout: (run, _ms, signal) => run(signal),
+      directAugment: true,
+      observe: async id => {
+        observed2.push(id);
+        if (id === 'broken-v0') {
+          const err = new Error('Legacy session version 0 is corrupt');
+          err.name = 'SessionFormatUnsupportedError';
+          throw err;
+        }
+        return { id, header: tornSample.header, events: tornSample.events, source: 'persisted', revision: 'rev-lp', inheritedEventCount: 0 };
+      },
+      dispose: () => {},
+    });
+    const scope2 = {
+      projects: [{ id: 'p0', name: 'repo' }],
+      sessions: [
+        { id: 'cold-v4', cwd: '/repo', project: 0 },
+        { id: 'legacy-parent', cwd: '/repo', project: 0 },
+        { id: 'broken-v0', cwd: '/repo', project: 0 },
+        { id: 'warm-hit', cwd: '/repo', project: 0 },
+      ],
+    };
+
+    const s1 = makeService2();
+    const res1 = await Array.fromAsync(s1.stream(scope2, new AbortController().signal));
+    s1.dispose();
+    assert.ok(observed2.includes('legacy-parent'), 'legacy parent with child sessions falls back to observe');
+    assert.ok(observed2.includes('broken-v0'), 'broken legacy session falls back to observe once');
+    assert.ok(!observed2.includes('cold-v4') && !observed2.includes('warm-hit'), 'valid v4 and warm SQLite hit bypass observe');
+    assert.equal(res1.at(-1).unread, 1);
+
+    observed2.length = 0;
+    const s2 = makeService2();
+    const res2 = await Array.fromAsync(s2.stream(scope2, new AbortController().signal));
+    s2.dispose();
+    assert.deepEqual(observed2, [], 'warm restart caches permanent SessionFormatUnsupportedError and avoids re-observing any session');
+    assert.equal(res2.at(-1).unread, 1);
   } finally {
     await pool.dispose();
     await rm(dir, { recursive: true, force: true });

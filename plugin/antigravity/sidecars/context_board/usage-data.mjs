@@ -725,7 +725,7 @@ async function runTasksWithWorkers(tasks, workerCount) {
     for (let w = 0; w < workerCount; w++) {
       let worker;
       try {
-        worker = new Worker(WORKER_URL);
+        worker = new Worker(WORKER_URL, { execArgv: [] });
       } catch {
         continue;
       }

@@ -123,7 +123,7 @@ function computeBoundaryCrc32(buffer, byteOffset) {
   return crc32(buffer.subarray(start, byteOffset)) >>> 0;
 }
 
-export function decodeZstdSessionBuffer(buffer) {
+export function decodeZstdSessionBuffer(buffer, { legacyCatalog = null, hasChildren = false } = {}) {
   if (!buffer || buffer.length < 4) throw new Error('empty zstd session artifact');
   let lines;
   try {
@@ -137,25 +137,49 @@ export function decodeZstdSessionBuffer(buffer) {
   }
   if (lines.length === 0) throw new Error('missing session header');
   const header = JSON.parse(lines[0]);
-  if (!header || typeof header !== 'object' || header.type !== 'session' || header.version !== 4) {
-    throw new Error(`unsupported session header version: ${header?.version}`);
-  }
-  const events = Array.from({ length: lines.length - 1 });
-  let inheritedEventCount = 0;
-  for (let i = 1; i < lines.length; i++) {
-    const ev = parseEventLine(lines[i]);
-    if (ev.seq !== i - 1) throw new Error(`non-contiguous seq: expected ${i - 1}, got ${ev.seq}`);
-    if (ev.type === 'session/end-seed' && ev.data?.inherited === true) {
-      inheritedEventCount = ev.seq;
-    }
-    events[i - 1] = ev;
+  if (!header || typeof header !== 'object' || header.type !== 'session') {
+    throw new Error(`unsupported session header: ${header?.type}`);
   }
   const byteOffset = buffer.length;
   const boundaryCrc32 = computeBoundaryCrc32(buffer, byteOffset);
+
+  if (header.version === 4) {
+    const events = Array.from({ length: lines.length - 1 });
+    let inheritedEventCount = 0;
+    for (let i = 1; i < lines.length; i++) {
+      const ev = parseEventLine(lines[i]);
+      if (ev.seq !== i - 1) throw new Error(`non-contiguous seq: expected ${i - 1}, got ${ev.seq}`);
+      if (ev.type === 'session/end-seed' && ev.data?.inherited === true) {
+        inheritedEventCount = ev.seq;
+      }
+      events[i - 1] = ev;
+    }
+    return {
+      header,
+      events,
+      inheritedEventCount,
+      byteOffset,
+      boundaryCrc32,
+      lastSeq: events.length ? events[events.length - 1].seq : -1,
+      fileSize: buffer.length,
+    };
+  }
+
+  // Historical generations (v0 / v2 / v3) without child sessions can be migrated
+  // directly to v4 in parallel worker threads via the official format catalog.
+  if (hasChildren || !legacyCatalog || typeof header.version !== 'number' || header.version < 0 || header.version > 3) {
+    throw new Error(`unsupported session header version: ${header?.version}`);
+  }
+  const restore = legacyCatalog.createRestore(header, { recovery: 'recoverable', validation: 'current' });
+  for (let i = 1; i < lines.length; i++) {
+    restore.decodeRow(JSON.parse(lines[i]));
+  }
+  const migrated = restore.finish();
+  const events = migrated.events ?? [];
   return {
-    header,
+    header: migrated.header ?? header,
     events,
-    inheritedEventCount,
+    inheritedEventCount: migrated.inheritedEventCount ?? 0,
     byteOffset,
     boundaryCrc32,
     lastSeq: events.length ? events[events.length - 1].seq : -1,
@@ -180,7 +204,7 @@ async function preadExact(fh, position, length, signal) {
  * Validates the trailing 64-byte boundary CRC32 before reading appended frames,
  * and falls back cleanly to a full file decode on shrink, CRC mismatch, or torn tail.
  */
-export async function readSessionEventsIncremental(filePath, priorState = null, signal = null) {
+export async function readSessionEventsIncremental(filePath, priorState = null, signal = null, decodeOptions = undefined) {
   signal?.throwIfAborted();
   const fh = await open(filePath, 'r');
   try {
@@ -273,7 +297,7 @@ export async function readSessionEventsIncremental(filePath, priorState = null, 
     }
 
     const fullBuf = await preadExact(fh, 0, fileSize, signal);
-    const parsed = decodeZstdSessionBuffer(fullBuf);
+    const parsed = decodeZstdSessionBuffer(fullBuf, decodeOptions);
     return {
       mode: 'full',
       unchanged: false,
@@ -365,6 +389,25 @@ export function loadPresetRuntime(installAnchor = '') {
   return pending;
 }
 
+const legacyCatalogCache = new Map();
+export function loadLegacyFormatCatalog(installAnchor = '') {
+  const key = installAnchor || '__default__';
+  let pending = legacyCatalogCache.get(key);
+  if (pending) return pending;
+  pending = Promise.resolve().then(async () => {
+    try {
+      const mod = await import(pathToFileURL(resolveSdkModule('@deepseek-ai/dsh-session-format-catalog', installAnchor)).href);
+      return typeof mod?.createSessionFormatCatalogWithChildren === 'function'
+        ? mod.createSessionFormatCatalogWithChildren([])
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  legacyCatalogCache.set(key, pending);
+  return pending;
+}
+
 export async function projectOverviewFromFile(filePath, {
   id,
   cwd = '',
@@ -373,13 +416,21 @@ export async function projectOverviewFromFile(filePath, {
   catalog,
   sdk,
   presetRuntime,
+  legacyCatalog,
+  hasChildren = false,
   includePresetContext = false,
   installAnchor = '',
   cr,
   enrichPowerShell = Boolean(includePresetContext || cr),
   signal,
 } = {}) {
-  const decoded = await readSessionEventsIncremental(filePath, null, signal);
+  const resolvedLegacyCatalog = legacyCatalog !== undefined
+    ? legacyCatalog
+    : (!filePath.endsWith('.v4.jsonl.zstd') && !hasChildren ? await loadLegacyFormatCatalog(installAnchor) : null);
+  const decoded = await readSessionEventsIncremental(filePath, null, signal, {
+    legacyCatalog: resolvedLegacyCatalog,
+    hasChildren,
+  });
   signal?.throwIfAborted();
   const header = headerOverride ?? decoded.header;
   const sessionId = id ?? header.id;
@@ -452,6 +503,7 @@ export class ProjectorPool {
   _spawnWorker() {
     const workerUrl = new URL('./projector-worker.mjs', import.meta.url);
     const worker = new Worker(workerUrl, {
+      execArgv: [],
       workerData: {
         installAnchor: this.installAnchor,
         includePresetContext: this.includePresetContext,
@@ -530,12 +582,13 @@ export class ProjectorPool {
         id: item.id,
         cwd: item.cwd,
         inherited: item.inherited,
+        hasChildren: item.hasChildren,
         includePresetContext: item.includePresetContext,
       });
     }
   }
 
-  run({ filePath, id, cwd = '', sizeBytes = 0, inherited, includePresetContext }, signal) {
+  run({ filePath, id, cwd = '', sizeBytes = 0, inherited, hasChildren = false, includePresetContext }, signal) {
     if (this.disposed) return Promise.reject(new Error('ProjectorPool disposed'));
     if (signal?.aborted) return Promise.reject(signal.reason ?? new Error('Aborted'));
     const jobId = this.nextJobId++;
@@ -547,6 +600,7 @@ export class ProjectorPool {
         cwd,
         sizeBytes: Number.isFinite(sizeBytes) ? sizeBytes : 0,
         inherited,
+        hasChildren: Boolean(hasChildren),
         includePresetContext: includePresetContext ?? this.includePresetContext,
         signal,
         resolve,

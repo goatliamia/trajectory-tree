@@ -64,6 +64,15 @@ function loadRuntime() {
   ]).then(([llm, stream, pressure]) => ({ stream: { ...llm, ...stream }, pressure }));
 }
 
+const UNREAD_SENTINEL = '__trajectoryUnread';
+const PERMANENT_FORMAT_ERRORS = new Set([
+  'SessionFormatUnsupportedError',
+  'SessionFormatUnsupportedMigrationError',
+  'SessionPersistenceCorruptionError',
+  'SessionFormatError',
+]);
+const isPermanentFormatError = error => Boolean(error && PERMANENT_FORMAT_ERRORS.has(error.name));
+
 function workspaceDirectory(registry, workspace) {
   if (typeof workspace?.path === 'string' && workspace.path) return workspace.path;
   if (workspace?.defaultEnvironmentId && typeof registry?.environments?.mainDirectory === 'function') {
@@ -117,7 +126,7 @@ export class OverviewService {
     return { projects, sessions };
   }
 
-  async session({ id, cwd }, sdk, signal) {
+  async session({ id, cwd }, sdk, signal, { parentsWithChildren = null } = {}) {
     // Revision checks and compact cache hits must not wait behind a large trace
     // projection. The shared low-priority queue still admits only one raw log.
     const statInfo = await this.timeout(stop => statOverviewSource(this.ctx, id, stop), 1500, signal).catch(error => {
@@ -133,17 +142,25 @@ export class OverviewService {
     }
     const saved=await this.disk?.get(id,cwd,source?.revision,signal);
     if(saved){
+      if(saved.data&&saved.data[UNREAD_SENTINEL]){
+        throw new Error(saved.data.message||'Unsupported session format');
+      }
       const data=typeof this.disk?.putEntry==='function'
         ? remapOverviewModelsInPlace(saved.data,saved.models,this.catalog)
         : restoreOverviewModels(saved.data,saved.models,this.catalog);
-      this.remember(id,{source,cwd,data});return data;
+      this.remember(id,{source,cwd,data},saved.byteSize);return data;
     }
 
+    const path = typeof statInfo.location?.path === 'string' ? statInfo.location.path : '';
+    const isV4 = path.endsWith('.v4.jsonl.zstd');
+    const isLegacyZstd = !isV4 && path.endsWith('.jsonl.zstd');
+    const hasChildren = Boolean(parentsWithChildren?.has(id));
+    // Direct worker pool handles all v4 zstd logs and all non-parent historical
+    // v0/v2/v3 zstd logs (official format catalog migration without deepFreeze).
     const canDirect = Boolean(
       this.directProjection !== false
       && statInfo.location?.kind === 'jsonl'
-      && typeof statInfo.location.path === 'string'
-      && statInfo.location.path.endsWith('.v4.jsonl.zstd')
+      && (isV4 || (isLegacyZstd && parentsWithChildren !== null && !hasChildren))
       && typeof source?.revision === 'string'
       && source.revision !== 'missing'
       && !source.revision.startsWith('live:')
@@ -152,10 +169,11 @@ export class OverviewService {
     if (canDirect) {
       try {
         const result = await this._getPool().run({
-          filePath: statInfo.location.path,
+          filePath: path,
           id,
           cwd,
           sizeBytes: statInfo.sizeBytes,
+          hasChildren,
           includePresetContext: Boolean(this.directAugment),
         }, signal);
         signal.throwIfAborted();
@@ -174,12 +192,12 @@ export class OverviewService {
         } else {
           await this.disk?.put(id, cwd, source.revision, result.overview, result.models, signal);
         }
-        const data = restoreOverviewModels(result.overview, result.models, this.catalog);
+        const data = remapOverviewModelsInPlace(result.overview, result.models, this.catalog);
         this.remember(id, { source, cwd, data });
         return data;
       } catch (error) {
         if (signal.aborted) throw error;
-        // Fall back to sanctioned observation on torn/non-v4/corrupt artifacts.
+        // Fall back to sanctioned observation on torn/unsupported/parent-child artifacts.
       }
     }
 
@@ -188,7 +206,15 @@ export class OverviewService {
       const ready=this.cache.get(id);
       if(ready&&ready.cwd===cwd&&sameSource(ready.source,source))return ready.data;
       this.forget(id);
-      const observation = await this.timeout(stop => this.observe(id, stop), 8000, signal);
+      let observation;
+      try {
+        observation = await this.timeout(stop => this.observe(id, stop), 25000, signal);
+      } catch (error) {
+        if (!signal.aborted && isPermanentFormatError(error) && source?.revision) {
+          await this.disk?.put(id, cwd, source.revision, { [UNREAD_SENTINEL]: true, message: error.message }, [], signal).catch(() => {});
+        }
+        throw error;
+      }
       let data, captured;const localCatalog=createOverviewModels();
       try {
         signal.throwIfAborted();
@@ -208,8 +234,10 @@ export class OverviewService {
     }, signal, 2);
   }
 
-  remember(id,entry){
-    const bytes=entry.data?Buffer.byteLength(JSON.stringify(entry.data)):0;
+  remember(id,entry,knownBytes){
+    const bytes=Number.isFinite(knownBytes)&&knownBytes>=0
+      ? knownBytes
+      : (entry.data?Buffer.byteLength(JSON.stringify(entry.data)):0);
     if(bytes>CACHE_BYTES)return;
     this.forget(id);this.cache.set(id,{...entry,bytes});this.bytes+=bytes;
     while(this.cache.size>CACHE_SESSIONS||this.bytes>CACHE_BYTES)this.forget(this.cache.keys().next().value);
@@ -229,13 +257,33 @@ export class OverviewService {
     let next = 0, done = 0, unread = 0;
     try {
       const sdk = await this.sdk();
-      // Warm summaries first also prevents an LRU sweep from evicting every
-      // not-yet-read cache entry when the workspace exceeds the byte budget.
-      const entries = [...scope.sessions].sort((a,b) => Number(this.cache.has(b.id))-Number(this.cache.has(a.id)));
+      let parentsWithChildren = null;
+      const persistence = this.ctx.get('sessionPersistence');
+      if (this.directProjection !== false && typeof persistence?.list === 'function') {
+        try {
+          const listed = await this.timeout(stop => persistence.list(stop ? { signal: stop } : undefined), 3000, signal);
+          if (Array.isArray(listed)) {
+            parentsWithChildren = new Set();
+            for (const item of listed) {
+              const parentId = item?.header?.parentSession;
+              if (typeof parentId === 'string' && parentId) parentsWithChildren.add(parentId);
+            }
+          }
+        } catch (error) {
+          if (signal.aborted) throw error;
+        }
+      }
+      const knownOnDisk = typeof this.disk?.getKnownIdSet === 'function' ? this.disk.getKnownIdSet() : null;
+      const warmTier = entry => (this.cache.has(entry.id) ? 2 : knownOnDisk?.has(entry.id) ? 1 : 0);
+      // Warm memory & SQLite summaries stream first so restarts paint immediately
+      // instead of blocking behind cold session projections.
+      const entries = [...scope.sessions].sort((a, b) => warmTier(b) - warmTier(a));
+      const concurrency = this.directProjection !== false && parentsWithChildren !== null ? 12 : 4;
+      const sessionOptions = { parentsWithChildren };
       const fill = () => {
-        while (next < entries.length && pending.size < 4) {
+        while (next < entries.length && pending.size < concurrency) {
           const entry = entries[next++];
-          pending.set(entry, this.session(entry, sdk, signal).then(data => ({ entry, data }), error => ({ entry, error })));
+          pending.set(entry, this.session(entry, sdk, signal, sessionOptions).then(data => ({ entry, data }), error => ({ entry, error })));
         }
       };
       fill();
