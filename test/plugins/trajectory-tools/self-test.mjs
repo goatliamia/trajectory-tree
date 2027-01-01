@@ -179,7 +179,7 @@ const fakePersistence = {
 };
 
 const traceCalls = [];
-const observations = { opened: 0, disposed: 0 };
+const observations = { opened: 0, disposed: 0, modes: [] };
 const fakeQuery = {
   async listSessions() {
     // 故意按 createdAt 降序返回(真实服务的顺序),排序应由插件自己负责。
@@ -193,10 +193,11 @@ const fakeQuery = {
     ];
   },
   // DSH 0.1.6 起的官方读取路径;Observation 是 Disposable,必须由调用方释放
-  async observeSession(sessionId) {
+  async observeSession(sessionId, options) {
     const events = LOGS.get(sessionId);
     if (events === undefined) throw new Error('session "' + sessionId + '" not found');
     observations.opened++;
+    observations.modes.push(options && options.projectionMode);
     return {
       source: LIVE_IDS.has(sessionId) ? "live" : "prepared",
       header: HEADERS.get(sessionId),
@@ -397,6 +398,14 @@ const EXEC = { agent: { session: { id: CURRENT_ID } } };
 /* ---------------- 纯函数 ---------------- */
 check("eventText: tool/call carries name+args", eventText(EVENTS[3]).includes("read") && eventText(EVENTS[3]).includes("a.txt"), eventText(EVENTS[3]));
 check("eventText: tool/result carries error name+code", eventText(EVENTS[4]).includes("FsError") && eventText(EVENTS[4]).includes("FS_NOT_OBSERVED"), eventText(EVENTS[4]));
+check("eventText: tool/result carries V4 error.reason", eventText({ type: "tool/result", data: { error: { name: "FsError", code: "FS_ERR", reason: "permission denied" }, message: { content: [] } } }).includes("permission denied"));
+check("eventText: system/message extracts text", eventText({ type: "system/message", data: { message: { content: [{ type: "text", text: "Core prompt rule" }] } } }).includes("Core prompt rule"));
+check("eventText: developer/message extracts text and tool-addition", eventText({ type: "developer/message", data: { message: { content: [{ type: "tool-addition", toolName: "extra_tool" }] } } }).includes("extra_tool"));
+check("eventText: compaction/summary extracts summary text", eventText({ type: "compaction/summary", data: { summary: [{ type: "text", text: "Compacted auth summary" }], shadowedRange: { start: 1, end: 10 }, model: "deepseek-v4" } }).includes("Compacted auth summary"));
+check("eventText: compaction/prune carries seqs and tokens", eventText({ type: "compaction/prune", data: { shadowedSeqs: [5, 7], shadowedTokenCount: 4000 } }).includes("seqs=5,7"));
+check("eventText: image/offload carries targets", eventText({ type: "image/offload", data: { targets: [{ seq: 3, imageIndexes: [0, 1] }] } }).includes("seq=3[0,1]"));
+eq("eventText: turn/end forked", eventText({ type: "turn/end", data: { reason: { kind: "forked" } } }), "forked");
+eq("eventText: turn/end blocked", eventText({ type: "turn/end", data: { reason: { kind: "blocked" } } }), "blocked");
 eq("fold: case + whitespace insensitive", fold("Retry\n   Now"), "retry now");
 
 // issue #1:归一化(转义反斜杠 + 中英文引号)
@@ -433,6 +442,7 @@ const selfIds = buildSelfCallIds(EVENTS);
 eq("buildSelfCallIds: only trajectory_* calls", [...selfIds], ["call-self-1"]);
 check("isSelfEvent: trajectory_* tool/call", isSelfEvent(EVENTS[11], selfIds));
 check("isSelfEvent: linked tool/result", isSelfEvent(EVENTS[12], selfIds));
+check("isSelfEvent: tool/result linked via message.toolCallId", isSelfEvent({ type: "tool/result", data: { message: { toolCallId: "call-self-1", content: [{ type: "text", text: "result" }] } } }, selfIds));
 check("isSelfEvent: assistant message that only requests the tool", isSelfEvent(EVENTS[10], selfIds));
 check("isSelfEvent: ordinary read result is not self", !isSelfEvent(EVENTS[4], selfIds));
 eq("currentSessionId: reads exec.agent.session.id", currentSessionId(ctx, EXEC), CURRENT_ID);
@@ -640,6 +650,7 @@ eq("graph: 只给 session 给谱系", (await graph({ session: LIVE_ID })).comple
 
 /* ---------------- 读取路径:observeSession(0.1.6 官方路径)与兼容退路 ---------------- */
 check("reads go through sessionQuery.observeSession", observations.opened > 0, JSON.stringify(observations));
+check("every observeSession call (including listSessions) passes projectionMode: none", observations.modes.every((mode) => mode === "none"), JSON.stringify(observations.modes));
 eq("every observation is disposed", observations.disposed, observations.opened);
 
 // 没有 sessionQuery.observeSession 的老部署:退回内存快照 / persistence 句柄
@@ -746,13 +757,14 @@ base.fire("session/event", RECONCILE_SESSION, compactionEnd({ error: { message: 
 base.fire("agent/turn-stopping", { agent: agentFor(RECONCILE_SESSION, base.steers) });
 eq("reconcile: 压缩失败不注入", base.steers.length, 2);
 
-// 子代理会话:没有"跟我说一句"的对象。
+// 子代理会话(origin === "subagent")不注入;用户 fork 的主会话(仅有 parentSession)仍参与对账。
 const child = reconcileHarness(undefined);
 child.fire("session/event", CHILD_SESSION, compactionEnd());
-child.fire("session/event", forkSession, compactionEnd());
 child.fire("agent/turn-stopping", { agent: agentFor(CHILD_SESSION, child.steers) });
+eq("reconcile: 子代理会话不注入", child.steers.length, 0);
+child.fire("session/event", forkSession, compactionEnd());
 child.fire("agent/turn-stopping", { agent: agentFor(forkSession, child.steers) });
-eq("reconcile: 子会话不注入", child.steers.length, 0);
+eq("reconcile: 用户 fork 会话仍参与对账", child.steers.length, 1);
 
 // 换一句话 / 关掉整个功能。
 const custom = reconcileHarness({ reconcile: { sentence: "自定义一句" } });
@@ -790,10 +802,16 @@ bare.fire("agent/turn-stopping", {});
 bare.fire("agent/turn-stopping", { agent: { session: RECONCILE_SESSION } });
 eq("reconcile: 没有 steer 的内核不注入", bare.steers.length, 0);
 
-// plugin notice 是"机器说的话",默认检索与目录统计都不该把它当人的事实。
+// plugin notice 及 Format V4 直出 producer kind 是"机器说的话",默认检索与目录统计都不该把它当人的事实。
 check("isPluginContext: 认 plugin 来源", isPluginContext({ data: { source: { kind: "plugin:x" } } }) === true);
-check("isPluginContext: 不认人的消息", isPluginContext({ data: { source: { kind: "user" } } }) === false);
-check("isPluginContext: 认 tool/result 里的 message.source", isPluginContext({ data: { message: { source: { kind: "plugin:x" } } } }) === true);
+check("isPluginContext: 认裸 plugin 来源", isPluginContext({ data: { source: { kind: "plugin" } } }) === true);
+check("isPluginContext: 不认人的消息", isPluginContext({ type: "user/message", data: { source: { kind: "user" } } }) === false);
+check("isPluginContext: 不认 user-question-reply", isPluginContext({ type: "user/message", data: { source: { kind: "user-question-reply" } } }) === false);
+check("isPluginContext: 不认 im 人类消息", isPluginContext({ type: "user/message", data: { source: { kind: "im" } } }) === false);
+check("isPluginContext: 认 Format V4 直出 runtime-context/skill-catalog/compact-checkpoint", isPluginContext({ type: "user/message", data: { source: { kind: "runtime-context" } } }) === true && isPluginContext({ type: "user/message", data: { source: { kind: "skill-catalog" } } }) === true && isPluginContext({ type: "user/message", data: { source: { kind: "compact-checkpoint" } } }) === true);
+check("isPluginContext: 认 system/message 与 developer/message", isPluginContext({ type: "system/message", data: {} }) === true && isPluginContext({ type: "developer/message", data: {} }) === true);
+check("isPluginContext: 不认普通 tool/result", isPluginContext({ type: "tool/result", data: { message: { source: { kind: "tool", callId: "c1" } } } }) === false);
+check("isPluginContext: 认 tool/result 里的 message.source plugin", isPluginContext({ data: { message: { source: { kind: "plugin:x" } } } }) === true);
 const noticeEvents = [
   { seq: 0, type: "user/message", time: 1, data: reconcileMessage("reconcile-marker", "notice-1") },
   { seq: 1, type: "user/message", time: 2, data: { id: "human-1", role: "user", content: [{ type: "text", text: "reconcile-marker 是人说的" }], source: { kind: "user" } } },

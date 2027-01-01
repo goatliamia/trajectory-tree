@@ -99,3 +99,22 @@ test('overview page emits single base href without duplicating workspace prefix'
   assert.match(html,/<head><base href="\/analysis-view\/workspace\/">/);
   assert.doesNotMatch(html,/\/analysis-view\/workspace\/analysis-view\/workspace\//);
 });
+
+test('workspace service resolves DSH 0.4 defaultEnvironmentId directories without Workspace.path',()=>{
+  const registry={
+    environments:{mainDirectory:id=>({env1:'/tmp/proj-one',env2:'/tmp/proj-two'})[id]},
+    list:()=>[
+      {id:'w1',defaultEnvironmentId:'env1',title:''},
+      {id:'w2',defaultEnvironmentId:'env2',title:'Custom Two'},
+      {id:'w3',defaultEnvironmentId:'missing',title:''},
+    ],
+  };
+  const service=new EvalWorkspaceService({get:key=>key==='workspaceRegistry'?registry:undefined},{});
+  try{
+    assert.deepEqual(service.workspaces(),[
+      {id:'w1',name:'proj-one',path:'/tmp/proj-one'},
+      {id:'w2',name:'Custom Two',path:'/tmp/proj-two'},
+      {id:'w3',name:'w3',path:''},
+    ]);
+  }finally{service.dispose();}
+});

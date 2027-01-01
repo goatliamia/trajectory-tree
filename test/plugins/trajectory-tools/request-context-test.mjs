@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildRecordedModelTiming, buildRequestContext } from '../../../plugin/trajectory-tools/lib/request-context.js';
+import { buildCurrentContext, buildRecordedModelTiming, buildRequestContext, readCurrentContext, readRequestContext } from '../../../plugin/trajectory-tools/lib/request-context.js';
 
 const rows = [];
 function event(type, data, surfaceOp) {
@@ -128,4 +128,42 @@ test('recorded model timing uses the first streamed token and the durable reply'
     { step: 1, ttft: 25, model: 105, decode: 80 },
     { step: 2, ttft: 30, model: null, decode: null },
   ] }]);
+});
+
+test('buildCurrentContext clears contextWindow when a later request/context omits it', () => {
+  const history = [
+    { seq: 0, time: 0, type: 'request/header', data: { header: { tools: [] } } },
+    { seq: 1, time: 1, type: 'request/context', data: { provider: 'deepseek', model: 'deepseek-v4-pro', contextWindow: 128000 } },
+    { seq: 2, time: 2, type: 'request/context', data: { provider: 'custom', model: 'unknown-window' } },
+  ];
+  const mockMeter = {
+    foldSurface: () => ({ nodes: [], replacements: [], projectedMessages: new Map() }),
+    canonicalHeader: h => h,
+    deriveEventMessage: () => null,
+    estimateMessage: () => 0,
+    estimateToolsTokens: () => 0,
+  };
+  const current = buildCurrentContext(history, mockMeter);
+  assert.equal(current.contextWindow, null, 'switching to a route without contextWindow must clear stale window');
+  assert.equal(buildCurrentContext(history.slice(0, 2), mockMeter).contextWindow, 128000);
+});
+
+test('readRequestContext and readCurrentContext auto-load currentSessionMessageProjections for image/offload', async () => {
+  const llm = await import('@deepseek-ai/dsh-llm');
+  const history = [
+    { seq: 0, time: 1, type: 'request/header', data: { turn: 1, step: 1, header: { config: { provider: 'deepseek', model: 'deepseek-v4-pro' }, tools: [] } } },
+    { seq: 1, time: 2, type: 'system/message', surfaceOp: 'append', data: { turn: 1, step: 1, message: llm.createSystemMessage('sys') } },
+    { seq: 2, time: 3, type: 'user/message', surfaceOp: 'append', data: llm.createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'check image' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] }) },
+    { seq: 3, time: 4, type: 'assistant/message', surfaceOp: 'append', data: { turn: 1, step: 1, message: llm.createAssistantMessage({ source: { kind: 'model', provider: 'deepseek', model: 'deepseek-v4-pro' }, content: [{ type: 'text', text: 'seen' }] }) } },
+    { seq: 4, time: 5, type: 'image/offload', data: { targets: [{ seq: 2, imageIndexes: [0] }] } },
+    { seq: 5, time: 6, type: 'assistant/message', surfaceOp: 'append', data: { turn: 1, step: 2, message: llm.createAssistantMessage({ source: { kind: 'model', provider: 'deepseek', model: 'deepseek-v4-pro' }, content: [{ type: 'text', text: 'after offload' }] }) } },
+  ];
+  const reqCtx = await readRequestContext(history);
+  assert.equal(reqCtx.requests.length, 2);
+  assert.ok(Number.isFinite(reqCtx.requests[0].total));
+  assert.ok(Number.isFinite(reqCtx.requests[1].total), 'image/offload folds without falling back to unpriced surface');
+  const curCtx = await readCurrentContext(history);
+  assert.ok(curCtx);
+  assert.ok(curCtx.totals.total > 0);
+  assert.ok(curCtx.bodies.get('message-2').includes('"offloaded":true'), 'currentSessionMessageProjections marks offloaded image');
 });

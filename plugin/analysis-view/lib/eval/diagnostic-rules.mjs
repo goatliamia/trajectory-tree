@@ -4,15 +4,18 @@
 export function diagnosticLayer(a) {
   if(a?.layer)return a.layer;
   const code=a?.code??'';
-  if(['INVALID_ARGS','INVALID_TOOL_OUTPUT','UNSUPPORTED_SCHEMA'].includes(code))return 'tool-contract';
-  if(/^(?:HOST_|TOOL_CONTEXT_|TOOL_ACTIVATION_|APPROVAL_UNAVAILABLE|UNKNOWN_TOOL)/.test(code)||code==='browser-unavailable')return 'host-environment';
-  if(/^JOB_/.test(code))return 'background-job';
+  if(['INVALID_ARGS','INVALID_TOOL_OUTPUT','UNSUPPORTED_SCHEMA','INVALID_TOOL_COMPOSITION'].includes(code))return 'tool-contract';
+  if(['TOOL_OUTCOME_UNKNOWN','EXEC_HOST_OUTCOME_UNKNOWN','TEAM_TASK_PERSISTENCE_UNCONFIRMED'].includes(code))return 'recorded-outcome';
+  if(/^(?:APPROVAL_|SANDBOX_ESCALATION_|AUTO_REVIEW_|ASK_|ABORTED|WEB_ABORTED|SEARCH_ABORTED|FS_ABORTED|PLAN_REVIEW_|EXEC_HOST_RUN_STOPPED|APP_ACCESS_|SYSTEM_INPUT_)/.test(code)) {
+    if(['APPROVAL_UNAVAILABLE','SANDBOX_ESCALATION_UNAVAILABLE','AUTO_REVIEW_FAILED','SYSTEM_INPUT_UNAVAILABLE','SYSTEM_INPUT_APPROVAL_UNAVAILABLE','APP_ACCESS_REQUIRED'].includes(code))return 'host-environment';
+    return 'control';
+  }
+  if(/^(?:HOST_|EXEC_HOST_|SANDBOX_|TOOL_CONTEXT_|TOOL_ACTIVATION_|TOOL_REGISTRY_|PTC_RUNTIME_|LSP_|WORKTREE_|OFFICE_UNAVAILABLE|WEB_PROVIDER_|REMOTE_SHELL_UNSUPPORTED|UNKNOWN_TOOL|NO_PROVIDER|DELEGATED_CALLER|MODEL_|PRESET_|PLAN_STATE_|TEAM_DISABLED|WAIT_UNAVAILABLE)/.test(code)||code==='browser-unavailable')return 'host-environment';
+  if(code.startsWith('JOB_'))return 'background-job';
   if(code==='COMMAND_SYNTAX'&&['PowerShell','Bash'].includes(a?.program))return 'shell-parse';
   if(code==='COMMAND_ARGUMENT'||code==='COMMAND_NOT_FOUND')return 'command-binding';
-  if(/^FS_/.test(code))return 'filesystem';
-  if(/^COMMAND_|^CODE_/.test(code))return 'program';
-  if(/^(?:APPROVAL_|ASK_CANCELLED|ABORTED|WEB_ABORTED)/.test(code))return 'control';
-  if(code==='TOOL_OUTCOME_UNKNOWN')return 'recorded-outcome';
+  if(/^(?:FS_|PATCH_)/.test(code))return 'filesystem';
+  if(/^(?:COMMAND_|CODE_|PERSISTENT_)/.test(code))return 'program';
   return null;
 }
 

@@ -37,6 +37,21 @@ assert.deepEqual(recorded('delete', '  removed\n'), [{ kind: 'remove', before: 1
 assert.deepEqual(recorded('update', '-old\n+new').map(row => [row.before, row.after]), [[null, null], [null, null]]);
 assert.equal(recorded('update', 'Binary files differ'), null);
 assert.equal(recorded('update', ''), null);
+const metaDiff = recordedDiffRows({ meta: { diffs: [
+  { path: 'src/a.js', oldText: 'old1\nsame', newText: 'new1\nsame' },
+  { path: 'src/b.js', oldText: 'drop', newText: '' },
+] } });
+assert.ok(metaDiff.some(r => r.kind === 'hunk' && r.text === 'src/a.js'));
+assert.ok(metaDiff.some(r => r.kind === 'remove' && r.text === 'old1'));
+assert.ok(metaDiff.some(r => r.kind === 'add' && r.text === 'new1'));
+assert.ok(metaDiff.some(r => r.kind === 'hunk' && r.text === 'src/b.js'));
+assert.ok(metaDiff.some(r => r.kind === 'remove' && r.text === 'drop'));
+const apHunks = recordedDiffRows({ diff: { text: '*** Begin Patch\n*** Add File: new.txt\n+alpha\n*** Update File: mod.txt\n*** Move to: moved.txt\n@@ fn\n keep\n-before\n+after\n*** End of File\n*** Delete File: gone.txt\n*** End Patch' } });
+assert.deepEqual(apHunks.filter(r => r.kind === 'add' || r.kind === 'remove' || r.kind === 'same').map(r => [r.kind, r.text]), [
+  ['add', 'alpha'], ['same', 'keep'], ['remove', 'before'], ['add', 'after'],
+]);
+assert.ok(apHunks.some(r => r.kind === 'hunk' && r.text === '@@ fn'));
+assert.ok(apHunks.some(r => r.kind === 'meta' && r.text === '*** Delete File: gone.txt'));
 const preview = describeCall({ name: 'edit', seq: 1, resultSeq: 2, status: 'returned',
   args: { text: JSON.stringify({ old_string: before, new_string: after }), omitted: 0 },
   result: { text: 'The file has been updated successfully.', omitted: 0 } }).preview;

@@ -21,7 +21,7 @@ export function directlyInvokedScripts(command) {
   return scripts;
 }
 
-export function replaySkillEvidence(events, loads, requestSeqs, SurfaceManager) {
+export function replaySkillEvidence(events, loads, requestSeqs, SurfaceManager, projections) {
   const result = { source: typeof SurfaceManager === 'function' ? '@deepseek-ai/dsh-session/surface' : '@deepseek-ai/dsh-session-store', basis: 'canonical-model-visible-history', records: [] };
   if (!loads.length) return result;
   const bySeq = new Map(events.map(e => [e.seq, e])), requests = new Set(requestSeqs);
@@ -54,20 +54,41 @@ export function replaySkillEvidence(events, loads, requestSeqs, SurfaceManager) 
       replaceGeneration = replaced; contentGeneration = projected;
     }
   } else if (typeof SurfaceManager?.foldSurface === 'function' && typeof SurfaceManager?.deriveEventMessage === 'function') {
-    const folded = SurfaceManager.foldSurface(events);
+    const rawProjections = Array.isArray(projections) ? projections : Array.isArray(SurfaceManager.projections) ? SurfaceManager.projections : [];
+    const projectedAt = new Map();
+    const wrapped = rawProjections.map(projection => ({
+      type: projection.type,
+      project(event, context) {
+        const updates = projection.project(event, context);
+        projectedAt.set(event.seq, updates);
+        return updates;
+      },
+    }));
+    const folded = wrapped.length ? SurfaceManager.foldSurface(events, wrapped) : SurfaceManager.foldSurface(events);
     const shadowedAt = new Map((folded.replacements ?? []).map(r => [r.seq, new Set(r.shadowedSeqs ?? [])]));
+    const currentProjected = new Map();
     for (const event of events) {
       if (requests.has(event.seq)) for (const interval of open.values()) interval.requests++;
+      const updates = projectedAt.get(event.seq);
+      if (updates) for (const [seq, msg] of updates) currentProjected.set(seq, msg);
       const shadowed = shadowedAt.get(event.seq);
       for (const skill of records) {
         if (event.seq === skill.resultSeq && (event.surfaceOp === 'append' || (event.surfaceOp && typeof event.surfaceOp === 'object'))) {
-          const retained = textOf(SurfaceManager.deriveEventMessage(event, folded.projectedMessages)).includes(skill.body);
+          const retained = textOf(SurfaceManager.deriveEventMessage(event, currentProjected)).includes(skill.body);
           if (retained && !open.has(skill.id)) {
             const interval = { from: event.time, fromSeq: event.seq, turn: event.data.turn ?? skill.turn, requests: 0, to: null, toSeq: null, endReason: null };
             open.set(skill.id, interval); skill.intervals.push(interval);
           }
         } else if (shadowed?.has(skill.resultSeq) && open.has(skill.id)) {
           Object.assign(open.get(skill.id), { to: event.time, toSeq: event.seq, endReason: 'surface-replaced' }); open.delete(skill.id);
+        } else if (updates?.has(skill.resultSeq)) {
+          const retained = textOf(SurfaceManager.deriveEventMessage(bySeq.get(skill.resultSeq), currentProjected)).includes(skill.body);
+          if (retained && !open.has(skill.id)) {
+            const interval = { from: event.time, fromSeq: event.seq, turn: event.data.turn ?? skill.turn, requests: 0, to: null, toSeq: null, endReason: null };
+            open.set(skill.id, interval); skill.intervals.push(interval);
+          } else if (!retained && open.has(skill.id)) {
+            Object.assign(open.get(skill.id), { to: event.time, toSeq: event.seq, endReason: 'content-changed' }); open.delete(skill.id);
+          }
         }
       }
     }

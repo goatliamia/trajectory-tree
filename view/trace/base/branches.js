@@ -1,5 +1,5 @@
   let brSelected=null;
-  const brToolNames={edit:ui('修改'),write:ui('写入'),read:ui('读取'),pwsh:ui('命令'),bash:ui('命令'),grep:ui('搜索'),glob:ui('查找'),cordis_inspect_query:ui('运行时查询'),session_search:ui('历史查询'),session_event_search:ui('事件查询'),run_code:ui('执行代码'),send_message:ui('发送消息'),list_agents:ui('查看子任务')};
+  const brToolNames={edit:ui('修改'),write:ui('写入'),read:ui('读取'),apply_patch:ui('应用补丁'),str_replace_editor:ui('编辑文件'),pwsh:ui('命令'),bash:ui('命令'),grep:ui('搜索'),glob:ui('查找'),cordis_inspect:ui('运行时查询'),cordis_inspect_query:ui('运行时查询'),session_search:ui('历史查询'),session_event_search:ui('事件查询'),run_code:ui('执行代码'),cua_run_code:ui('桌面代码'),subagent:ui('委派子任务'),subagent_fork:ui('分叉子任务'),send_message:ui('发送消息'),list_agents:ui('查看子任务'),document_render:ui('渲染文档'),document_convert:ui('转换文档'),document_recalculate:ui('重算表格'),team_task_create:ui('创建团队任务'),team_task_list:ui('查看团队任务'),team_task_get:ui('读取团队任务'),team_task_update:ui('更新团队任务'),enter_worktree:ui('进入工作树'),exit_worktree:ui('退出工作树'),change_host:ui('切换宿主')};
   const brName=n=>brToolNames[n]||(n?shorten(n,18):ui('工具'));
   const brRound=n=>session.turns.find(t=>t.number===n);
   const brGroup=(attrs,body,title)=>`<g ${attrs} data-branch-action role="button" tabindex="0"><title>${esc(title)}</title>${body}</g>`;
@@ -7,7 +7,8 @@
   const brCheck=(x,y)=>traceSymbolMark('returned',x,y);
   function brCap(x,y,condition=''){
     const control = toolControls({status:'error',error:{code:condition}})[0];
-    return traceSymbolMark(control ? 'policy' : /TIMEOUT$/.test(condition) ? 'timeout' : 'error', x, y, control?.state || (/TIMEOUT$/.test(condition) ? 'timeout' : 'error'));
+    const isTimeout = String(condition).endsWith('TIMEOUT');
+    return traceSymbolMark(control ? 'policy' : isTimeout ? 'timeout' : 'error', x, y, control?.state || (isTimeout ? 'timeout' : 'error'));
   }
   function brEpisodeName(e){
     if(e.condition==='FS_NOT_OBSERVED'||e.condition==='FS_STALE_VERSION')return ui('修改 ×')+e.failedCount;
@@ -52,14 +53,14 @@
     if(!plotOnly){
       $('turn-heading').innerHTML=ui`<div class="overview-heading"><div class="overview-heading-main"><strong>执行全景</strong><span>${turns.length} 轮</span></div><div class="overview-heading-meta"><span>${clock(turns[0].start).slice(0,5)} — ${clock(endOf(turns.at(-1))).slice(0,5)}</span><i></i><span>${traceSpanOnly ? ui('记录跨度') : ui('执行')} ${dur(active)}</span></div></div><div class="ov-controls"><div class="ov-layer-checks">${Object.entries(focusNames).map(([id,name])=>`<label class="ov-layer-check"><input type="checkbox" data-br-layer="${id}" ${overviewLayers.has(id)?'checked':''}><span>${name}</span></label>`).join('')}</div><span class="spacer"></span><button class="ov-focus-rule" id="br-rules">图例与规则 ↗</button><div class="ov-zoom"><button id="ov-zoom-out" aria-label="缩小时间轴" ${overviewScale<=1?'disabled':''}>−</button><button id="ov-fit">${overviewScale===1?ui('全览'):overviewScale.toFixed(overviewScale<10?1:0)+'×'}</button><button id="ov-zoom-in" aria-label="放大时间轴" ${overviewScale>=1024?'disabled':''}>＋</button></div></div><div class="br-key"><span><svg aria-hidden="true" viewBox="0 0 29 14"><path d="M1 11 C7 11 5 3 11 3 H19 C24 3 23 11 28 11" class="br-connector"/></svg>行动</span><span><svg aria-hidden="true" viewBox="0 0 29 14"><path d="M1 12 Q6 12 9 3 H27 M1 12 Q7 12 11 8 H23" class="br-connector"/></svg>并行 / 委派</span><span class="br-key-error">⊣ 拦截　◷ 超时　× 报错</span><span class="br-key-return">↻✓ 原操作后续成功</span><span>? 后续未确认</span><span class="br-key-item"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2" y="2.5" width="8" height="7" rx="1.5" class="br-glyph"/></svg>文件对象</span><span class="br-key-item"><svg aria-hidden="true" viewBox="0 0 14 10"><path d="M1 9 C5 9 4 3 8 3 H13" class="br-glyph"/></svg>子代理支线</span><span class="br-key-item"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="1.5" y="6" width="9" height="4" class="br-glyph" opacity=".45"/></svg>上下文总趋势</span><span class="br-key-note">${detail?ui('枝条按实际时间展开'):ui('事件标记 · 点击展开')}</span></div>`;
       $('br-rules').onclick=spShowSource;
-      $('turn-heading').querySelectorAll('[data-br-layer]').forEach(el=>el.onchange=()=>{el.checked?overviewLayers.add(el.dataset.brLayer):overviewLayers.delete(el.dataset.brLayer);renderOverview();});
+      $('turn-heading').querySelectorAll('[data-br-layer]').forEach(el=>el.onchange=()=>{if(el.checked)overviewLayers.add(el.dataset.brLayer);else overviewLayers.delete(el.dataset.brLayer);renderOverview();});
       $('ov-zoom-in').onclick=()=>setOverviewScale(overviewScale*1.8);$('ov-zoom-out').onclick=()=>setOverviewScale(overviewScale/1.8);$('ov-fit').onclick=()=>setOverviewScale(1);
     $('graph-caption').innerHTML='<div class="tl-readout" id="tl-readout"></div><div class="br-key"></div>';
       const layerBox=document.createElement('div');
       layerBox.className='br-layers';
       layerBox.innerHTML=[['failures',ui('失败')],['duration',ui('耗时')],['interruptions',ui('中断与重试')],['context',ui('上下文变化')],['files',ui('文件')]].map(([key,label])=>`<label class="br-layer"><input type="checkbox" data-br-layer="${key}" ${overviewLayers.has(key)?'checked':''}>${label}</label>`).join('');
       $('graph-caption').prepend(layerBox);
-      layerBox.querySelectorAll('[data-br-layer]').forEach(el=>{el.onchange=()=>{el.checked?overviewLayers.add(el.dataset.brLayer):overviewLayers.delete(el.dataset.brLayer);renderOverview();};});
+      layerBox.querySelectorAll('[data-br-layer]').forEach(el=>{el.onchange=()=>{if(el.checked)overviewLayers.add(el.dataset.brLayer);else overviewLayers.delete(el.dataset.brLayer);renderOverview();};});
       tlReadout(tlLastReadout||ui('所有轮次按执行时间排列。点击错误枝条，展开失败、补充动作与再次尝试。'),tlAction);
     }
     let html='';let bottom=base+42;

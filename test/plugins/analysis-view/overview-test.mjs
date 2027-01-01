@@ -143,3 +143,33 @@ test('a workspace with more than 128 small summaries stays warm within the byte 
     assert.equal(reads, ids.length, 'Unchanged small sessions are not decompressed again on refresh');
   } finally { service.dispose();queue.dispose(); }
 });
+
+test('workspace overview resolves DSH 0.4 defaultEnvironmentId directories without Workspace.path', () => {
+  const dirs = new Map([['env-a', '/projects/alpha'], ['env-b', '/projects/beta']]);
+  const registry = {
+    archivedSessionIds: [],
+    environments: { mainDirectory: id => dirs.get(id) },
+    list: () => [
+      { id: 'w1', defaultEnvironmentId: 'env-a', title: '', sessionIds: ['s1'] },
+      { id: 'w2', defaultEnvironmentId: 'env-b', title: 'Beta', sessionIds: ['s2'] },
+      { id: 'w3', defaultEnvironmentId: 'env-missing', title: '', sessionIds: ['s3'] },
+    ],
+  };
+  const service = new OverviewService({ get: name => name === 'workspaceRegistry' ? registry : null }, {
+    queue: new TraceQueue(1), timeout: (run, _ms, signal) => run(signal), sdk: async () => ({ stream: {}, pressure }),
+    observe: async () => ({ events: [] }), dispose: () => {},
+  });
+  try {
+    const scope = service.scope();
+    assert.deepEqual(scope.projects, [
+      { id: 'w1', name: 'alpha' },
+      { id: 'w2', name: 'Beta' },
+      { id: 'w3', name: 'w3' },
+    ]);
+    assert.deepEqual(scope.sessions, [
+      { id: 's1', cwd: '/projects/alpha', project: 0 },
+      { id: 's2', cwd: '/projects/beta', project: 1 },
+      { id: 's3', cwd: '', project: 2 },
+    ]);
+  } finally { service.dispose(); }
+});

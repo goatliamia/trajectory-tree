@@ -126,6 +126,30 @@ test('a guard refusal preserves an earlier successful read without claiming mode
   assert.deepEqual(summarizeFindings([...rows,{...rows[0],turn:3,seq:12}].map(row=>({...row,priorRead:null}))).groups[0].directions,['recover'],
     'Repeated guard codes alone do not imply a method-retention lead');
   read.status='error';assert.equal(projectFindingCalls(session).find(row=>row.code==='FS_NOT_OBSERVED').priorRead,null);
+
+  const sreView={seq:20,resultSeq:21,name:'str_replace_editor',status:'returned',target:'d:/work/b.py',args:{text:JSON.stringify({command:'view',path:'d:/work/b.py'})},start:0,end:5};
+  const sreGuard={seq:24,resultSeq:25,name:'str_replace_editor',status:'error',target:'d:/work/b.py',args:{text:JSON.stringify({command:'str_replace',path:'d:/work/b.py'})},start:10,end:15,error:{code:'FS_NOT_OBSERVED'},result:{text:'Read first'},attribution:{code:'FS_NOT_OBSERVED',label:'文件保护要求先读取',certainty:'confirmed',basis:'native-code'}};
+  const sreSession={turns:[{number:1,steps:[{number:1,calls:[sreView,sreGuard]}]}],overview:{episodes:[]}};
+  assert.deepEqual(projectFindingCalls(sreSession)[0].priorRead,{seq:20,result:21,turn:1});
+});
+
+test('DSH 0.4 native error codes map cleanly into findings policies and bash evidence',()=>{
+  const codes=[
+    ['FS_SANDBOX_DENIED','guard'],['SANDBOX_ESCALATION_REJECTED','control'],['AUTO_REVIEW_DENIED','control'],
+    ['CODE_RUN_UNAVAILABLE','availability'],['SKILL_NOT_FOUND','availability'],['PATCH_SYNTAX','arguments'],
+    ['EXEC_HOST_OUTCOME_UNKNOWN','outcome'],['FS_ABORTED','cancellation'],['INVALID_TOOL_COMPOSITION','contract'],
+  ];
+  const groups=summarizeFindings(codes.map(([code],i)=>({seq:i+1,turn:1,tool:'sample',status:'error',code,certainty:'confirmed'}))).groups;
+  for(const [code,focus] of codes)assert.equal(groups.find(g=>g.code===code)?.focus,focus,`focus for ${code}`);
+
+  const bashCall={seq:10,resultSeq:11,name:'bash',status:'returned',start:0,end:100};
+  const events=[
+    {seq:10,type:'tool/call',data:{name:'bash',arguments:JSON.stringify({command:'ls /secret'})}},
+    {seq:11,type:'tool/result',data:{message:{content:[{type:'text',text:'[sandbox: the sandbox runner itself failed under workspace-write mode — the command did not run]\n[exit code: 1]'}]}}},
+  ];
+  const rows=projectFindingCalls({turns:[{number:1,steps:[{number:1,calls:[bashCall]}]}],overview:{episodes:[]}},{host:'dsh',events});
+  assert.equal(rows.length,1);assert.equal(rows[0].code,'HOST_SANDBOX_SETUP_FAILED');assert.equal(rows[0].powerShell,false);
+  assert.equal(rows[0].command.feedback.sandboxFailed,true);assert.equal(rows[0].command.feedback.basis,'dsh-bash-render');
 });
 
 test('overview program entries resolve through the existing exact-cut portable query',async()=>{

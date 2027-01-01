@@ -134,3 +134,94 @@ test('pruned read failures do not count as discarded file observations', () => {
   assert.equal(cache.summary.prunedReadFiles, 1);
   assert.equal(cache.summary.prunedReReadFiles, 1);
 });
+
+test('computes checkpoint net savings with <recent-messages>, new summary telemetry, and failed compaction/end', () => {
+  const recentBlock = '<recent-messages>\n' + 'user: keep this exact context detail '.repeat(40) + '\n</recent-messages>';
+  const summaryText = '<compacted-summary>Short summary.</compacted-summary>';
+  const events = [
+    { seq: 0, time: T0, type: 'request/header', data: { header: { config: { provider: 'deepseek', model: 'deepseek-v4-pro' } } } },
+    { seq: 1, time: T0 + 1000, type: 'assistant/message', data: { turn: 1, step: 1, usage: { inputTokens: 1000, cacheReadTokens: 50000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    { seq: 2, time: T0 + 2000, type: 'compaction/start', data: { compactionId: 'failed-c', turn: 1 } },
+    { seq: 3, time: T0 + 2500, type: 'compaction/end', data: { compactionId: 'failed-c', turn: 1, error: 'summarizer timeout' } },
+    // Drop after failed compaction must NOT be blamed on compaction/summary
+    { seq: 4, time: T0 + 3000, type: 'assistant/message', data: { turn: 1, step: 2, usage: { inputTokens: 45000, cacheReadTokens: 5000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    { seq: 5, time: T0 + 4000, type: 'assistant/message', data: { turn: 1, step: 3, usage: { inputTokens: 1000, cacheReadTokens: 60000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    { seq: 6, time: T0 + 5000, type: 'compaction/start', data: { compactionId: 'ok-c', turn: 1 } },
+    { seq: 7, time: T0 + 6000, type: 'compaction/summary', data: {
+      compactionId: 'ok-c',
+      shadowedTokenCount: 40000,
+      shadowedSeqs: [1, 4, 5],
+      omittedSeqs: [1],
+      toolResultLimits: { thresholdChars: 12000, headChars: 4000, tailChars: 4000 },
+      maxTokens: 4096,
+      summary: [{ type: 'text', text: summaryText }],
+    } },
+    { seq: 8, time: T0 + 6001, type: 'user/message', surfaceOp: { op: 'replace', startSeq: 1, endSeq: 5 }, data: {
+      role: 'user',
+      source: { kind: 'compact-checkpoint', compactionId: 'ok-c' },
+      content: [{ type: 'text', text: `${summaryText}\n${recentBlock}` }],
+    } },
+    { seq: 9, time: T0 + 6002, type: 'compaction/end', data: { compactionId: 'ok-c', turn: 1 } },
+    { seq: 10, time: T0 + 7000, type: 'assistant/message', data: { turn: 1, step: 4, usage: { inputTokens: 20000, cacheReadTokens: 4000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+  ];
+  const res = analyzeDshCacheCompaction(events);
+  assert.equal(res.summary.failedCompactions, 1);
+  assert.equal(res.failedCompactions[0].compactionId, 'failed-c');
+  assert.equal(res.failedCompactions[0].failed, true);
+  assert.equal(res.drops[0].cause, 'unexplained', 'failed compaction must not attribute cache drop to compaction/summary');
+
+  assert.equal(res.compactions.length, 1);
+  const comp = res.compactions[0];
+  assert.equal(comp.omittedCount, 1);
+  assert.deepEqual(comp.toolResultLimits, { thresholdChars: 12000, headChars: 4000, tailChars: 4000 });
+  assert.equal(comp.maxTokens, 4096);
+  assert.equal(comp.checkpointSeq, 8);
+  assert.ok(comp.recentQuoteEstimatedTokens > 0);
+  assert.ok(comp.checkpointEstimatedTokens > comp.summaryEstimatedTokens);
+  assert.equal(comp.netTokenReduction, 40000 - comp.checkpointEstimatedTokens);
+  assert.equal(res.drops[1].cause, 'compaction/summary');
+});
+
+test('computes prune net savings after replacement tool/result and attributes image/offload vs append/replace system messages', () => {
+  const events = [
+    { seq: 0, time: T0, type: 'request/header', data: { header: { config: { provider: 'deepseek', model: 'deepseek-v4-pro' } } } },
+    { seq: 1, time: T0 + 1000, type: 'assistant/message', data: { turn: 1, step: 1, usage: { inputTokens: 500, cacheReadTokens: 50000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    // Prune with replacement tool/result carrying ~100 tokens of stub text
+    { seq: 2, time: T0 + 2000, type: 'compaction/prune', data: { shadowedRange: { start: 1, end: 1 }, shadowedSeqs: [1], shadowedTokenCount: 5000 } },
+    { seq: 3, time: T0 + 2001, type: 'tool/result', surfaceOp: { op: 'replace', startSeq: 1, endSeq: 1 }, data: {
+      message: { role: 'tool', toolCallId: 't1', content: [{ type: 'text', text: '[Tool result pruned] ' + 'x'.repeat(380) }] },
+    } },
+    { seq: 4, time: T0 + 3000, type: 'assistant/message', data: { turn: 1, step: 2, usage: { inputTokens: 45000, cacheReadTokens: 5000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    // Warm cache, then image/offload + header change -> image/offload wins over header/system
+    { seq: 5, time: T0 + 4000, type: 'assistant/message', data: { turn: 1, step: 3, usage: { inputTokens: 500, cacheReadTokens: 60000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    { seq: 6, time: T0 + 5000, type: 'image/offload', data: { targets: [{ seq: 1, imageIndexes: [0] }] } },
+    { seq: 7, time: T0 + 5001, type: 'system/message', surfaceOp: { op: 'replace', startSeq: 0, endSeq: 0 }, data: { message: { role: 'system', content: [{ type: 'text', text: 'new' }] } } },
+    { seq: 8, time: T0 + 6000, type: 'assistant/message', data: { turn: 1, step: 4, usage: { inputTokens: 55000, cacheReadTokens: 5000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    // Warm cache, then cache-safe tail append of system/message & developer/message -> must NOT blame header/system
+    { seq: 9, time: T0 + 7000, type: 'assistant/message', data: { turn: 2, step: 1, usage: { inputTokens: 500, cacheReadTokens: 60000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    { seq: 10, time: T0 + 8000, type: 'system/message', surfaceOp: 'append', data: { message: { role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: 'delta' }] } } },
+    { seq: 11, time: T0 + 8001, type: 'developer/message', surfaceOp: 'append', data: { message: { role: 'developer', content: [{ type: 'tool-addition', toolName: 'foo' }] } } },
+    { seq: 12, time: T0 + 9000, type: 'assistant/message', data: { turn: 2, step: 2, usage: { inputTokens: 55000, cacheReadTokens: 5000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    // Warm cache, then reset:true system/message -> DOES blame header/system
+    { seq: 13, time: T0 + 10000, type: 'assistant/message', data: { turn: 2, step: 3, usage: { inputTokens: 500, cacheReadTokens: 60000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    { seq: 14, time: T0 + 11000, type: 'system/message', surfaceOp: 'append', data: { message: { role: 'system', source: { kind: 'system-prompt', reset: true }, content: [{ type: 'text', text: 'reset' }] } } },
+    { seq: 15, time: T0 + 12000, type: 'assistant/message', data: { turn: 2, step: 4, usage: { inputTokens: 55000, cacheReadTokens: 5000, outputTokens: 100 }, message: { role: 'assistant', content: [] } } },
+    // V4 tool/result error.reason fallback for FS_NOT_OBSERVED
+    { seq: 16, time: T0 + 13000, type: 'tool/call', data: { turn: 2, step: 4, callId: 'e-v4', name: 'edit', arguments: JSON.stringify({ file_path: 'src/unseen.js' }) } },
+    { seq: 17, time: T0 + 13100, type: 'tool/result', data: { turn: 2, step: 4, message: { toolCallId: 'e-v4', content: [], isError: true }, error: { name: 'ToolError', code: 'E_FAIL', reason: 'file has not been read' } } },
+  ];
+  const res = analyzeDshCacheCompaction(events);
+  assert.equal(res.prunePasses[0].shadowedTokenCount, 5000);
+  assert.ok(res.prunePasses[0].replacementTokens > 0);
+  assert.equal(res.prunePasses[0].netSavedTokens, 5000 - res.prunePasses[0].replacementTokens);
+  assert.equal(res.summary.standalonePruneSavedTokens, res.prunePasses[0].netSavedTokens);
+
+  assert.equal(res.drops[0].cause, 'compaction/prune');
+  assert.equal(res.drops[1].cause, 'image/offload');
+  assert.deepEqual(res.drops[1].betweenImageOffloadSeqs, [6]);
+  assert.equal(res.summary.dropsByCause['image/offload'], 1);
+  assert.equal(res.drops[2].cause, 'unexplained', 'tail-appended system/developer messages do not invalidate KV cache');
+  assert.equal(res.drops[3].cause, 'header/system', 'reset:true system/message attributes drop to header/system');
+  assert.equal(res.fsNotObserved.total, 1);
+  assert.equal(res.fsNotObserved.neverReadBefore, 1);
+});

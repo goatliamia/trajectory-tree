@@ -52,3 +52,73 @@ test('description match narrows current source candidates without claiming histo
   const result=associateSource({kind:'tool',name:'read',description:'current'},inventory);
   assert.deepEqual(result.candidates.map(row=>row.package),['b']);assert.equal(result.historicalOwnerConfirmed,false);
 });
+
+test('DSH 0.4 system/message contentIndex sections and image/offload projections fold without crashing',async()=>{
+  const [sessionMod,storeMod,meterMod,catalogMod,llmMod]=await Promise.all([
+    import('@deepseek-ai/dsh-session'),
+    import('@deepseek-ai/dsh-session-store'),
+    import('@deepseek-ai/dsh-token-meter/estimate'),
+    import('@deepseek-ai/dsh-session-format-catalog/message-projections'),
+    import('@deepseek-ai/dsh-llm'),
+  ]);
+  const events=[];
+  const append=(type,data,surfaceOp)=>events.push({seq:events.length,time:1000+events.length,type,data,...(surfaceOp?{surfaceOp}:{})});
+  append('system/message',{turn:1,step:1,message:{
+    id:'sys-1',role:'system',
+    source:{kind:'system-prompt',reset:true,sections:[
+      {name:'core:base',state:'active',order:0,contentIndex:0},
+      {name:'legacy:retired',state:'retired',noticeIndex:[1]},
+    ]},
+    content:[{type:'text',text:'Follow strict workspace rules.'},{type:'text',text:'Retired section notice.'}],
+  }},'append');
+  append('user/message',llmMod.createUserMessage({
+    source:{kind:'runtime-context'},
+    content:[{type:'text',text:'Screenshot context'},{type:'image',data:'AAAA',mimeType:'image/png'}],
+  }),'append');
+  append('image/offload',{targets:[{seq:1,imageIndexes:[0]}]});
+  append('request/header',{turn:1,step:1,header:{config:{provider:'deepseek',model:'deepseek-v4-pro'},tools:[{name:'read',description:'Read a file',parameters:{type:'object',properties:{}}}]}});
+  append('assistant/message',{turn:1,step:1,message:llmMod.createAssistantMessage({source:{kind:'model',provider:'deepseek',model:'deepseek-v4-pro'},content:[{type:'text',text:'ok'}]})},'append');
+
+  const runtime={
+    deriveEventMessage:sessionMod.deriveEventMessage,
+    foldSurface:storeMod.foldSurface,
+    projections:catalogMod.currentSessionMessageProjections,
+    estimateMessage:meterMod.estimateMessage,
+    estimateContent:meterMod.estimateContent,
+    estimateToolsTokens:meterMod.estimateToolsTokens,
+  };
+  const projected=projectPresetContext({id:'v4-sys',agentPreset:'standard'},events,runtime);
+  assert.equal(projected.session.initial.available,true,projected.session.initial.reason);
+  const sysItem=projected.session.initial.items.find(item=>item.category==='system');
+  assert.ok(sysItem);
+  assert.equal(sysItem.sections.length,2);
+  assert.equal(sysItem.sections[0].name,'core:base');
+  assert.equal(sysItem.sections[0].text,'Follow strict workspace rules.');
+  assert.ok(sysItem.sections[0].tokens>0);
+  assert.equal(sysItem.sections[1].name,'legacy:retired');
+  assert.equal(sysItem.sections[1].text,'');
+  assert.equal(sysItem.sections[1].tokens,0);
+});
+
+test('seedEnd prefers inherited fork seed and ignores untagged restore seeds',()=>{
+  const makeEvents=seeds=>{
+    const events=[];
+    const add=(type,data)=>events.push({seq:events.length,time:events.length,type,data});
+    add('assistant/message',{turn:1,step:1,message:{role:'assistant',content:[]}});
+    for(const seed of seeds){
+      add('session/end-seed',seed);
+      add('assistant/message',{turn:2,step:1,message:{role:'assistant',content:[]}});
+    }
+    return events;
+  };
+  const runtime={deriveEventMessage:e=>e.data.message??e.data};
+  // Forked session (inherited: true) later resumed (untagged {}): counts both post-fork responses (2), not only post-resume (1).
+  const forkedResumed=makeEvents([{inherited:true},{}]);
+  assert.equal(projectPresetContext({id:'fork-resumed',isSeeded:true,delegationDepth:1},forkedResumed,runtime).session.requests,2);
+  // Non-seeded session later resumed (untagged {}): counts both pre-resume and post-resume responses (2).
+  const plainResumed=makeEvents([{}]);
+  assert.equal(projectPresetContext({id:'plain-resumed',isSeeded:false,delegationDepth:1},plainResumed,runtime).session.requests,2);
+  // Legacy seeded session without inherited flag still skips pre-seed work and does not re-cut at later restore seed.
+  const legacySeeded=makeEvents([{},{}]);
+  assert.equal(projectPresetContext({id:'legacy-seeded',isSeeded:true,delegationDepth:1},legacySeeded,runtime).session.requests,2);
+});

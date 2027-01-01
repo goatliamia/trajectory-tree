@@ -5,18 +5,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { evidenceCut, readCompositionEvidence, buildInjectionIndex, readInjectionEvidence, observeContextEvidence } from '../../analyzers/context-evidence.mjs';
 const require = createRequire(realpathSync(fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-token-meter/package.json'))));
 const llm = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')).href);
-let SurfaceManager;
-try {
-  ({ SurfaceManager } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session/surface')).href));
-} catch {
-  const sessionMod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session')).href);
-  const storeMod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session-store')).href);
-  SurfaceManager = class {
-    constructor(rows) { this._rows = rows; }
-    get nodes() { return storeMod.foldSurface(this._rows).nodes; }
-    deriveEventMessage(ev) { return sessionMod.deriveEventMessage(ev, storeMod.foldSurface(this._rows).projectedMessages); }
-  };
-}
+const sessionMod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session')).href);
+const storeMod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session-store')).href);
+const catalogMod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session-format-catalog/message-projections')).href);
+const surfaceOpts = {
+  foldSurface: storeMod.foldSurface,
+  deriveEventMessage: sessionMod.deriveEventMessage,
+  projections: catalogMod.currentSessionMessageProjections,
+};
 const user = (kind, value, more = {}) => llm.createUserMessage({source:{kind,...more},content:[{type:'text',text:value}]});
 let seq = 0;
 const e = (type, data, intent = {}) => ({seq:seq++,time:1000+seq,type,data,...intent});
@@ -37,7 +33,7 @@ const events = [
   e('compaction/summary',{shadowedRange:{start:4,end:6},shadowedSeqs:[4,5,6],shadowedTokenCount:30}),
   e('user/message',user('compaction','summary'),{surfaceOp:{op:'replace',startSeq:4,endSeq:6},sourceEventSeqs:[4,5,6]}),
 ];
-const build = (rows=events,at=rows.at(-1).seq) => buildInjectionIndex({session:'fixture',events:rows,SurfaceManager,asOfSeq:at});
+const build = (rows=events,at=rows.at(-1).seq) => buildInjectionIndex({session:'fixture',events:rows,...surfaceOpts,asOfSeq:at});
 assert.equal(build(events,1).records.find(r=>r.producer==='tool-jobs').presence,'pending');
 assert.equal(build(events,2).records.find(r=>r.producer==='tool-jobs').presence,'claimed-uncommitted');
 const admitted=build(events,6), job=admitted.records.find(r=>r.producer==='tool-jobs');
@@ -89,17 +85,31 @@ const unavailable=readCompositionEvidence({cut,projections:{asOfSeq:cut.asOfSeq,
 assert.equal(unavailable.available,false);
 assert.equal(unavailable.estimate.total,null,'missing data must not become a zero or partial context total');
 assert.throws(()=>readCompositionEvidence({cut,projections:{...projections,asOfSeq:0}}),/cut differ/);
-let released=0, restores=0;
+let released=0, restores=0, getProjectionCalls=0;
 const ctx={get:name=>name==='sessionQuery'?{async observeSession(id,options){assert.equal(options.projectionMode,'none');return{header:{id},events,cursor:cut.asOfSeq,inheritedEventCount:2,[Symbol.dispose](){released++}}}}:
   name==='sessionProjections'?{restore(checkpoint,batch,floor,header,inherited){restores++;assert.equal(inherited,2);return{checkpoint:{},snapshot:{asOfSeq:batch.at(-1).seq,values:{contextBreakdown:{systemTokens:10,toolsTokens:20,messageTokens:30}}}}}}:undefined};
-const observed=await observeContextEvidence(ctx,'fixture',{SurfaceManager});
+const observed=await observeContextEvidence(ctx,'fixture',surfaceOpts);
 assert.deepEqual(observed.composition.cut,observed.injections.cut); assert.equal(released,1); assert.equal(restores,1);
-await observeContextEvidence(ctx,'fixture',{SurfaceManager,parts:['injections']});
+await observeContextEvidence(ctx,'fixture',{...surfaceOpts,parts:['injections']});
 assert.equal(restores,1,'injection-only reads do not run composition projections'); assert.equal(released,2);
 const broken={get:name=>name==='sessionProjections'?{restore(){throw Error('projection failed')}}:ctx.get(name)};
-const degraded=await observeContextEvidence(broken,'fixture',{SurfaceManager});
+const degraded=await observeContextEvidence(broken,'fixture',surfaceOpts);
 assert.equal(degraded.composition.available,false); assert.ok(degraded.composition.coverage.error);
 assert.ok(degraded.injections.slots.length); assert.equal(released,3);
+// DSH 0.4 getProjections(observed.data, keys) preferred over restore, with snapshot.error / snapshot.meta checks
+const dataHandle={readonly:true};
+const v4Ctx={get:name=>name==='sessionQuery'?{async observeSession(id,options){assert.equal(options.projectionMode,'none');return{header:{id},events,data:dataHandle,cursor:cut.asOfSeq,inheritedEventCount:0,[Symbol.dispose](){released++}}}}:
+  name==='sessionProjections'?{getProjections(subject,keys){
+    getProjectionCalls++; assert.equal(subject,dataHandle); assert.ok(keys.includes('contextBreakdown'));
+    return{asOfSeq:cut.asOfSeq,values:{contextBreakdown:{systemTokens:5,toolsTokens:6,messageTokens:7},contextTimeline:{ok:true,current:{system:99,tools:99,user:99,inject:99,skill:99,assistant:99,tool:99},nodes:[]}},
+      meta:{contextBreakdown:{seq:cut.asOfSeq,error:false},contextTimeline:{seq:1,error:true}},error:new Error('timeline stopped')};
+  },restore(){assert.fail('restore must not run when getProjections is available');}}:undefined};
+const v4Observed=await observeContextEvidence(v4Ctx,'fixture');
+assert.equal(getProjectionCalls,1);
+assert.equal(v4Observed.composition.available,true);
+assert.equal(v4Observed.composition.estimate.total,18,'errored contextTimeline is skipped while healthy contextBreakdown is preserved');
+assert.match(v4Observed.composition.coverage.error,/timeline stopped/);
+assert.equal(released,4);
 const reminderEvents=[
   {seq:0,time:1000,type:'user/message',surfaceOp:'append',data:user('runtime-context','<system-reminder>Current workspace: alpha</system-reminder>',{form:'snapshot',sections:[{name:'workspace',text:'alpha'}]})},
   {seq:1,time:1001,type:'user/message',surfaceOp:'append',data:user('runtime-context','<system-reminder>Prior runtime context is cleared.</system-reminder>',{form:'snapshot',sections:[]})},
@@ -108,4 +118,24 @@ const reminders=build(reminderEvents);
 assert.equal(reminders.records.filter(r=>r.producer==='runtime-context').length,2,'rc2 reminder framing does not hide structured source identity');
 assert.equal(reminders.records.find(r=>r.admitted?.seq===0).sections[0].name,'workspace');
 assert.deepEqual(reminders.records.find(r=>r.admitted?.seq===1).sections,[],'An explicit empty snapshot does not inherit old context sections');
+// DSH 0.4 system/message SystemPromptSectionState decoding + image/offload folding
+const v4Events=[
+  {seq:0,time:1000,type:'system/message',surfaceOp:'append',data:{turn:1,step:1,message:{
+    id:'sys-v4',role:'system',
+    source:{kind:'system-prompt',reset:true,sections:[{name:'core',state:'active',order:0,contentIndex:0},{name:'old',state:'retired',noticeIndex:[1]}]},
+    content:[{type:'text',text:'Core instructions'},{type:'text',text:'Old retired'}],
+  }}},
+  {seq:1,time:1001,type:'user/message',surfaceOp:'append',data:llm.createUserMessage({source:{kind:'user'},content:[{type:'text',text:'look at image'},{type:'image',data:'AAAA',mimeType:'image/png'}]})},
+  {seq:2,time:1002,type:'image/offload',data:{targets:[{seq:1,imageIndexes:[0]}]}},
+];
+const v4Index=build(v4Events);
+const sysRec=v4Index.records.find(r=>r.admitted?.seq===0);
+assert.equal(sysRec.sections.length,2);
+assert.equal(sysRec.sections[0].name,'core');
+assert.equal(sysRec.sections[0].state,'active');
+assert.equal(sysRec.sections[0].excerpt.text,'Core instructions');
+assert.equal(sysRec.sections[1].name,'old');
+assert.equal(sysRec.sections[1].state,'retired');
+assert.equal(sysRec.sections[1].characters,0);
+assert.equal(v4Index.slots.length,2,'image/offload folds cleanly without dropping the message slot');
 console.log('PASS context evidence: native positions, queue/admission/cancellation, payload identity, snapshots vs retention, cut coherence, official estimates, detached reads and lease disposal');

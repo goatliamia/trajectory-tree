@@ -39,8 +39,70 @@ export function compactDiff(rows, context = 3) {
 
 const patchHunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
+export function metaDiffRows(diffs) {
+  if (!Array.isArray(diffs) || !diffs.length) return null;
+  const rows = [];
+  const multiple = diffs.length > 1;
+  for (const item of diffs) {
+    if (!item || typeof item !== 'object') continue;
+    const hasOld = typeof item.oldText === 'string';
+    const hasNew = typeof item.newText === 'string';
+    if (!hasOld && !hasNew) continue;
+    const before = hasOld ? item.oldText : '';
+    const after = hasNew ? item.newText : '';
+    if (before === '' && after === '') continue;
+    const chunk = changedLines(before, after);
+    if (!chunk.some(r => r.kind === 'add' || r.kind === 'remove')) continue;
+    if (multiple && typeof item.path === 'string' && item.path) rows.push({ kind: 'hunk', text: item.path });
+    rows.push(...(multiple ? compactDiff(chunk) : chunk));
+  }
+  return rows.some(row => row.kind === 'add' || row.kind === 'remove') ? rows : null;
+}
+
+export function applyPatchDiffRows(text) {
+  if (typeof text !== 'string') return null;
+  let lines = text.trim().split(/\r?\n/);
+  if (lines.length >= 4 && /^<<['"]?EOF['"]?$/.test(lines[0].trim()) && lines.at(-1).trim().endsWith('EOF')) {
+    lines = lines.slice(1, -1);
+  }
+  if (!lines.length || lines[0].trim() !== '*** Begin Patch') return null;
+  const rows = [];
+  let mode = null, after = 1;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i], trimmed = line.trim();
+    if (trimmed === '*** End Patch') break;
+    if (trimmed === '*** End of File') { rows.push({ kind: 'meta', text: trimmed }); continue; }
+    if (line.startsWith('*** Add File: ')) {
+      mode = 'add'; after = 1; rows.push({ kind: 'meta', text: line }); continue;
+    }
+    if (line.startsWith('*** Update File: ')) {
+      mode = 'update'; rows.push({ kind: 'meta', text: line }); continue;
+    }
+    if (line.startsWith('*** Move to: ')) {
+      rows.push({ kind: 'meta', text: line }); continue;
+    }
+    if (line.startsWith('*** Delete File: ')) {
+      mode = 'delete'; rows.push({ kind: 'meta', text: line }); continue;
+    }
+    if (mode === 'add' && line.startsWith('+')) {
+      rows.push({ kind: 'add', before: null, after: after++, text: line.slice(1) });
+    } else if (mode === 'update') {
+      if (line.startsWith('@@')) { rows.push({ kind: 'hunk', text: line }); continue; }
+      const kind = ({ ' ': 'same', '+': 'add', '-': 'remove' })[line[0]];
+      if (kind) rows.push({ kind, before: null, after: null, text: line.slice(1) });
+    }
+  }
+  return rows.some(row => row.kind === 'add' || row.kind === 'remove' || (row.kind === 'meta' && row.text.startsWith('*** Delete File:'))) ? rows : null;
+}
+
 export function recordedDiffRows(change) {
+  if (!change || typeof change !== 'object') return null;
+  if (Array.isArray(change.meta?.diffs)) return metaDiffRows(change.meta.diffs);
+  if (Array.isArray(change.diffs)) return metaDiffRows(change.diffs);
+  if (typeof change.oldText === 'string' || typeof change.newText === 'string') return metaDiffRows([change]);
   if (!change.diff?.text) return null;
+  const applyPatch = applyPatchDiffRows(change.diff.text);
+  if (applyPatch) return applyPatch;
   const lines = change.diff.text.split(/\r?\n/);
   if (lines.at(-1) === '') lines.pop();
   const type = change.kind?.type;

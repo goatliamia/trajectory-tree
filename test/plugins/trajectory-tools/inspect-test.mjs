@@ -136,6 +136,41 @@ const folded = await readOfficialProjections(projectionsCtx, loaded);
 assert.equal(folded.asOfSeq, events.at(-1).seq);
 assert.deepEqual(folded.values, { tokenUsage: { officialSample: 1 } });
 assert.equal((await readOfficialProjections(projectionsCtx, { ...loaded, events: events.slice(0, -1) })).source, 'unavailable');
+// DSH 0.4 getProjections preferred over snapshot, supports cold loaded.data, and checks snapshot.error / snapshot.meta
+const coldData = { readonlyView: true };
+const v4ProjectionsCtx = { get: name => name === 'sessionProjections' ? {
+  getProjections(subject, keys) {
+    assert.equal(subject, coldData);
+    assert.deepEqual(keys, ['tokenUsage', 'contextBreakdown', 'contextPressure']);
+    return {
+      asOfSeq: events.at(-1).seq,
+      values: { tokenUsage: { officialSample: 2 }, contextPressure: { pressureTokens: 999 } },
+      meta: { tokenUsage: { seq: events.at(-1).seq, error: false }, contextPressure: { seq: 1, error: true } },
+      error: new Error('pressure stopped'),
+    };
+  },
+  snapshot() { assert.fail('snapshot must not be called when getProjections exists'); },
+} : undefined };
+const v4Folded = await readOfficialProjections(v4ProjectionsCtx, { ...loaded, data: coldData });
+assert.equal(v4Folded.source, 'sessionProjections.getProjections');
+assert.deepEqual(v4Folded.values, { tokenUsage: { officialSample: 2 } }, 'errored contextPressure key is omitted');
+assert.match(v4Folded.error, /pressure stopped/);
+// image/offload and developer/message appear in context relatedEvents
+const eventsWithOffload = [
+  ...events.slice(0, 4),
+  { seq: 4, time: 450, type: 'image/offload', data: { targets: [{ seq: 1, imageIndexes: [0] }] } },
+  { seq: 5, time: 460, type: 'developer/message', data: { turn: 1, step: 1, message: { role: 'developer', content: [{ type: 'tool-addition', toolName: 'extra' }] } } },
+  ...events.slice(4).map(row => ({ ...row, seq: row.seq + 2 })),
+];
+const offloadIndex = buildInspection({ ...loaded, events: eventsWithOffload }, 'fixture', {
+  contextSeries: { requests: [
+    { seq: 3, turn: 1, step: 1, total: 30, system: 10, tools: 10, tool: 10 },
+    { seq: 12, turn: 1, step: 2, total: 20, system: 10, tools: 5, tool: 5 },
+  ] },
+});
+const relatedTypes = inspectionPage(offloadIndex, 'context', 0, 1).items[0].relatedEvents.map(row => row.type);
+assert.ok(relatedTypes.includes('image/offload'), 'image/offload must be included in context relatedEvents');
+assert.ok(relatedTypes.includes('developer/message'), 'developer/message must be included in context relatedEvents');
 const stopped = new AbortController(); stopped.abort();
 await assert.rejects(readOfficialProjections({ get() { assert.fail('aborted read must not run'); } }, loaded, stopped.signal), /abort/i);
 

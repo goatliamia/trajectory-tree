@@ -7,12 +7,18 @@ const clip = (text, size) => {
 const argumentsOf = call => {
   try { return JSON.parse(call.args?.text ?? '{}'); } catch { return null; }
 };
+const isPtcTool = name => isProgramTool(name) || /^(?:cua_)?run_?code$/i.test(name ?? '');
 const phaseOf = attribution => {
   const code = attribution?.code ?? '';
   if (['COMMAND_SYNTAX','CODE_SYNTAX','COMMAND_PATTERN'].includes(code)) return 'syntax';
-  if (['COMMAND_ARGUMENT','COMMAND_NOT_FOUND'].includes(code)) return 'arguments';
-  if (['COMMAND_PERMISSION','TOOL_PERMISSION','COMMAND_CONNECTION_DENIED','CODE_SANDBOX_UNAVAILABLE'].includes(code)) return 'access';
-  if (['CODE_TIMEOUT','CODE_ABORTED','CODE_WORKER_EXIT','CODE_PROTOCOL','CODE_OUTPUT_LIMIT','CODE_INVALID_OUTPUT'].includes(code)) return 'runtime';
+  if (['COMMAND_ARGUMENT','COMMAND_NOT_FOUND','PTC_RUNTIME_INVALID_ARGUMENT','SANDBOX_ESCALATION_INVALID_ARGUMENT'].includes(code)) return 'arguments';
+  if (['COMMAND_PERMISSION','TOOL_PERMISSION','COMMAND_CONNECTION_DENIED','CODE_SANDBOX_UNAVAILABLE',
+    'SANDBOX_DENIED','FS_SANDBOX_DENIED','SANDBOX_ESCALATION_REJECTED','SANDBOX_ESCALATION_CANCELLED',
+    'SANDBOX_ESCALATION_UNAVAILABLE','AUTO_REVIEW_DENIED','HOST_NOT_ALLOWED','APP_ACCESS_DENIED','SYSTEM_INPUT_DENIED'].includes(code)) return 'access';
+  if (['CODE_TIMEOUT','CODE_ABORTED','CODE_WORKER_EXIT','CODE_PROTOCOL','CODE_OUTPUT_LIMIT','CODE_INVALID_OUTPUT',
+    'CODE_RUN_UNAVAILABLE','CODE_RESET_FAILED','PTC_RUNTIME_UNAVAILABLE','PTC_RUNTIME_CONFLICT',
+    'SANDBOX_UNAVAILABLE','SANDBOX_PREPARATION_FAILED','HOST_SANDBOX_SETUP_FAILED','HOST_UNSUPPORTED',
+    'HOST_UNAVAILABLE','REMOTE_SHELL_UNSUPPORTED','PERSISTENT_BASH_TIMEOUT','PERSISTENT_PWSH_TIMEOUT'].includes(code)) return 'runtime';
   if (['COMMAND_RUNTIME_ERROR','COMMAND_ENCODING_ERROR','COMMAND_TEST_FAILED'].includes(code)) return 'child';
   if (code === 'CODE_EXCEPTION') return 'program';
   return attribution?.certainty === 'confirmed' ? 'execution' : 'unresolved';
@@ -24,14 +30,14 @@ export function codeExecutionData(session, { host = 'dsh', attributions, argumen
   const all = session.turns.flatMap(turn => turn.steps.flatMap(step => step.calls.map(call => ({ call, turn: turn.number, step: step.number }))));
   const bySeq = new Map(all.map(row => [row.call.seq, row]));
   const returns = new Map((session.overview?.episodes ?? []).flatMap(episode => episode.pairs.map(pair => [pair.failedSeq, pair.successSeq])));
-  const calls = all.filter(({ call }) => isShellTool(call.nativeName || call.name) || isProgramTool(call.name)).map(location => {
+  const calls = all.filter(({ call }) => isShellTool(call.nativeName || call.name) || isPtcTool(call.name)).map(location => {
     const { call } = location, name = call.nativeName || call.name;
     let args = argumentsBySeq?.get(call.seq) ?? argumentsOf(call);
     if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = null; } }
     const command = args?.command ?? args?.cmd ?? args?.CommandLine;
     const source = commandScripts?.[call.id] ?? commandScript(command, name, args?.shell);
     const edition = call.powerShellEdition || source?.edition || commandPowerShellEdition(command);
-    const program = isProgramTool(call.name);
+    const program = isPtcTool(call.name);
     const executor = program ? 'PTC' : source?.language === 'bash' ? 'Bash' : edition || /^pwsh$|^powershell$/i.test(name) ? 'PowerShell' : 'Shell';
     return { ...location, name, args, command, source, edition, program, executor };
   });

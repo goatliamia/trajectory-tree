@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import http from 'node:http';
 import { DshManagement } from '../../analyzers/dsh-management.mjs';
-import { loadManagementSdk, readComposition, allEntries, textFile, parsePatch,applyOwnedPatch } from '../../analyzers/dsh-management-config.mjs';
+import { loadManagementSdk, readComposition, allEntries, textFile, parsePatch, applyOwnedPatch, configurationTargets } from '../../analyzers/dsh-management-config.mjs';
 import { managementHttp } from '../../analyzers/dsh-management-http.mjs';
 import { assessTeardown } from '../../lib/lifecycle-observation.mjs';
 import {readManagementSkills} from '../../analyzers/dsh-skill-catalog.mjs';
@@ -152,6 +152,31 @@ test('native configuration, reversible Skill policy and stale confirmation',asyn
     const file=join(profileRoot,'package.json'),m=JSON.parse(await textFile(file));m.dependencies['fixture-extra']='1.0.0';m.dsh.profile.bundles.push('fixture-extra');await writeFile(file,JSON.stringify(m));
     await flip('bundle','fixture-extra',false);await access(join(other,'package.json'));assert.equal((await pick('bundle','fixture-extra')).enabled,false);
     await flip('bundle','fixture-extra',true);assert.equal((await pick('bundle','fixture-extra')).enabled,true);
+  });
+  await t.test('DSH 0.4 native registry allow filtering, registry protection and new tool flags',async()=>{
+    const cfg=await readComposition(api,{home,profileRoot});
+    const chatPreset={id:'preset-chat-mgmt',name:'@deepseek-ai/dsh-agent-preset',config:{id:'chat-mgmt',plugins:[
+      {id:'reg',name:'@deepseek-ai/dsh-tool-registry-native',config:{allow:['web_search','web_fetch']}},
+      {id:'web',name:'@deepseek-ai/dsh-tool-web',config:{fetch:true}},
+      {id:'fs',name:'@deepseek-ai/dsh-tool-fs',config:{read:true,write:true}},
+      {id:'subctl',name:'@deepseek-ai/dsh-tool-subagent-control',config:{interrupt:false}},
+    ]}};
+    const flagsPreset={id:'preset-flags-mgmt',name:'@deepseek-ai/dsh-agent-preset',config:{id:'flags-mgmt',plugins:[
+      {id:'ptc-reg',name:'@deepseek-ai/dsh-tool-registry-ptc',config:{}},
+      {id:'subctl',name:'@deepseek-ai/dsh-tool-subagent-control',config:{interrupt:false}},
+      {id:'sub',name:'@deepseek-ai/dsh-tool-subagent',config:{provider:'spawn',modelDiscovery:true}},
+      {id:'panel',name:'@deepseek-ai/dsh-terminal-panel',config:{readUserTerminals:false}},
+    ]}};
+    const extended={...cfg,entries:[...cfg.entries,chatPreset,flagsPreset],profileEntries:[...cfg.profileEntries,chatPreset,flagsPreset]};
+    const chatTargets=(await configurationTargets(api,extended,profileRoot,'chat-mgmt')).filter(r=>r.kind==='tool');
+    assert.deepEqual(chatTargets.map(r=>r.name).sort(),['web_fetch','web_search']);
+    const flagTargets=(await configurationTargets(api,extended,profileRoot,'flags-mgmt')).filter(r=>r.kind==='tool');
+    const byName=name=>flagTargets.find(r=>r.name===name);
+    assert.equal(byName('run_code').reason,'保留管理入口与执行通道');
+    assert.equal(byName('interrupt_agent').enabled,false);assert.equal(byName('interrupt_agent')._flag,'interrupt');
+    assert.equal(byName('list_subagent_models').enabled,true);assert.equal(byName('list_subagent_models')._flag,'modelDiscovery');
+    assert.equal(byName('user_terminal_list').enabled,false);assert.equal(byName('user_terminal_read').enabled,false);
+    assert.deepEqual(byName('user_terminal_list').affected.sort(),['user_terminal_list','user_terminal_read']);
   });
   await t.test('HTTP mutations require same origin, capability token, preview ticket; no caller file paths',async()=>{
     let calls=0;const fake={list:async()=>({targets:[]}),preview:async()=>({token:'preview'}),commit:async()=>{calls++;return {};}};

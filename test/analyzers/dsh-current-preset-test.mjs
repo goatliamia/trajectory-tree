@@ -81,4 +81,33 @@ test('all-workspace history uses cwd-free configuration and native global Skill 
   const dynPreset=withDynamic.presets.find(p=>p.id==='minimal-like');
   assert.ok(dynPreset.skills.some(s=>s.name==='bundle-skill'&&s.package==='fixture-bundle'),'statically resolves package-relative bundledSkillDir expressions');
   assert.ok(dynPreset.skillIssues.some(msg=>msg.includes('动态内置 Skill 目录')),'unresolved dynamic bundledSkillDir records an issue without crashing');
+
+  // DSH 0.4: native tool registry allow-list (chat preset) and tool-skill excludedSkills (cordis preset).
+  const rc2Patch=join(root,'dsh04-preset.patch.yml');
+  await writeFile(rc2Patch,yaml.stringify([
+    {insert:[
+      {id:'preset-chat-like',name:'@deepseek-ai/dsh-agent-preset',config:{id:'chat-like',plugins:[
+        {id:'native-reg',name:'@deepseek-ai/dsh-tool-registry-native',config:{allow:['web_search','web_fetch']}},
+        {id:'web',name:'@deepseek-ai/dsh-tool-web',config:{fetch:true}},
+        {id:'fs',name:'@deepseek-ai/dsh-tool-fs',config:{read:true,write:true}},
+      ]}},
+      {id:'preset-empty-allow',name:'@deepseek-ai/dsh-agent-preset',config:{id:'empty-allow',plugins:[
+        {id:'native-reg-empty',name:'@deepseek-ai/dsh-tool-registry-native',config:{allow:[]}},
+        {id:'web-empty',name:'@deepseek-ai/dsh-tool-web',config:{fetch:true}},
+      ]}},
+      {id:'preset-cordis-like',name:'@deepseek-ai/dsh-agent-preset',config:{id:'cordis-like',plugins:[
+        {id:'skills',name:'@deepseek-ai/dsh-skill-filesystem',config:{agentsHome:agents,customSkillDirs:[explicitRoot]}},
+        {id:'tool-skill',name:'@deepseek-ai/dsh-tool-skill',config:{excludedSkills:['explicit']}},
+      ]}},
+    ]},
+  ]));
+  const withRc2=await collectCurrentWorkspaces({...options,workspaces,overlayPaths:[rc2Patch]});
+  const chatLike=withRc2.presets.find(p=>p.id==='chat-like');
+  assert.deepEqual(chatLike.tools.map(t=>t.name),['web_fetch','web_search'],'native registry allow filters effective preset tools');
+  const emptyAllow=withRc2.presets.find(p=>p.id==='empty-allow');
+  assert.deepEqual(emptyAllow.tools,[],'empty allow array admits zero tools');
+  const cordisLike=withRc2.presets.find(p=>p.id==='cordis-like');
+  assert.ok(!cordisLike.skills.some(s=>s.name==='explicit'),'excludedSkills removes skill from active catalog');
+  const excludedRow=cordisLike.disabledSkills.find(s=>s.name==='explicit');
+  assert.ok(excludedRow&&excludedRow.excluded===true,'excludedSkills marks skill excluded in disabledSkills');
 });

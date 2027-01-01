@@ -48,12 +48,30 @@ export async function readOfficialProjections(ctx, loaded, signal) {
   const id = loaded.header?.id ?? loaded.id;
   const live = id ? ctx.get('sessions')?.get?.(id) : undefined;
   const keys = ['tokenUsage', 'contextBreakdown', 'contextPressure'];
-  if (live && typeof registry?.snapshot === 'function') {
-    const snapshot = registry.snapshot(live, keys);
-    if (snapshot?.asOfSeq === loaded.events.at(-1)?.seq) {
-      const values = Object.fromEntries(keys.filter(key => snapshot.values?.[key] !== undefined).map(key => [key, snapshot.values[key]]));
-      return { values, source: 'sessionProjections.snapshot', asOfSeq: snapshot.asOfSeq };
+  let snapshot = null;
+  let source = 'unavailable';
+  if (typeof registry?.getProjections === 'function') {
+    const subject = loaded.data ?? live;
+    if (subject) {
+      snapshot = registry.getProjections(subject, keys);
+      source = 'sessionProjections.getProjections';
     }
+  } else if (live && typeof registry?.snapshot === 'function') {
+    snapshot = registry.snapshot(live, keys);
+    source = 'sessionProjections.snapshot';
+  } else if (loaded.data && typeof registry?.snapshotData === 'function') {
+    snapshot = registry.snapshotData(loaded.data, keys);
+    source = 'sessionProjections.snapshotData';
+  }
+  const expectedSeq = loaded.events.at(-1)?.seq ?? -1;
+  if (snapshot?.asOfSeq === expectedSeq) {
+    const meta = snapshot.meta || {};
+    const failedKeys = keys.filter(key => meta[key]?.error);
+    const values = Object.fromEntries(keys.filter(key => !meta[key]?.error && snapshot.values?.[key] !== undefined).map(key => [key, snapshot.values[key]]));
+    const error = snapshot.error !== undefined
+      ? String(snapshot.error?.message ?? snapshot.error)
+      : failedKeys.length ? `Projection error in: ${failedKeys.join(', ')}` : undefined;
+    return { values, source, asOfSeq: snapshot.asOfSeq, ...(error ? { error } : {}) };
   }
   return { values: {}, source: 'unavailable' };
 }
@@ -194,7 +212,7 @@ export function buildInspection(loaded, sessionId, { turns = null, projections =
     while (relatedAt < events.length && events[relatedAt].seq <= before.seq) relatedAt++;
     while (relatedAt < events.length && events[relatedAt].seq <= after.seq) {
       const e = events[relatedAt++];
-      if (relatedEvents.length < 5 && /^(?:compaction\/|tool\/result|tool\/ptc-dispatch$)/.test(e.type)) relatedEvents.push({ seq: e.seq, type: e.type });
+      if (relatedEvents.length < 5 && /^(?:compaction\/|tool\/result|tool\/ptc-dispatch$|image\/offload$|developer\/message$)/.test(e.type)) relatedEvents.push({ seq: e.seq, type: e.type });
     }
     if (!inRange(after.turn, turns)) continue;
     const estimatedNet = finite(after.total) !== null && finite(before.total) !== null ? after.total - before.total : null;

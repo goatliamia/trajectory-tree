@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {attributeToolFailure} from '../../plugin/trajectory-tools/lib/tool-attribution.js';
+import {attributeToolFailure as attributeToolFailureSource, failureCategories, failureLabels, isProgramTool} from '../../lib/tool-attribution.mjs';
+import {applyApprovalControls, failureControls, controlTitle} from '../../lib/tool-control.mjs';
+import {diagnosticLayer} from '../../plugin/analysis-view/lib/eval/diagnostic-rules.mjs';
 import {summarizeFindings,projectFindingCalls} from '../../plugin/analysis-view/lib/eval/findings.mjs';
-import {buildDiagnosisDraft} from '../../view/workspace/diagnosis-review.js';
+import {buildDiagnosisDraft, classificationNote} from '../../view/workspace/diagnosis-review.js';
 import {projectSession} from '../../plugin/trajectory-tools/lib/inspect-models/session.js';
 
 const feedback=(output,options={})=>attributeToolFailure({status:'error',tool:'pwsh',exitCode:1,command:'work',output,...options});
@@ -89,4 +92,41 @@ test('Claude tool-result guards and worktree isolation map to explicit controls 
   assert.equal(call.controls?.[0]?.requestId,'req-1');
   const finding=projectFindingCalls(session)[0];
   assert.equal(finding.controls?.[0]?.requestId,'req-1');
+});
+
+test('DSH 0.4 native error codes, never approval policy, sandbox controls and cua_run_code align end-to-end',()=>{
+  for(const [, , codes] of failureCategories){
+    for(const code of codes){
+      assert.ok(Array.isArray(failureLabels[code])&&failureLabels[code].length===2,`missing label for ${code}`);
+    }
+  }
+  assert.equal(isProgramTool('run_code'),true);
+  assert.equal(isProgramTool('cua_run_code'),true);
+  const exitAttr=attributeToolFailureSource({status:'error',tool:'bash',command:'false',output:'something failed\n[exit code: 127]'});
+  assert.equal(exitAttr.exitCode,127);
+  const sandboxAttr=attributeToolFailureSource({status:'error',tool:'edit',error:{code:'FS_SANDBOX_DENIED',message:'outside workspace'}});
+  assert.equal(sandboxAttr.code,'FS_SANDBOX_DENIED');assert.equal(sandboxAttr.certainty,'confirmed');
+  assert.equal(diagnosticLayer(sandboxAttr),'filesystem');
+  const [sandboxCtrl]=failureControls({status:'error',seq:5,error:{code:'FS_SANDBOX_DENIED',message:'outside workspace'},attribution:sandboxAttr},{host:'dsh'});
+  assert.equal(sandboxCtrl.state,'blocked');assert.equal(sandboxCtrl.reason,'sandbox-boundary');
+  assert.match(controlTitle(sandboxCtrl,'en'),/Sandbox boundary/);
+
+  const calls=[{id:'c-never',seq:3,name:'bash',status:'error',error:{code:'APPROVAL_REJECTED'}}];
+  const events=[
+    {seq:1,time:1,type:'approval/policy',data:{policy:'never'}},
+    {seq:2,time:2,type:'approval/asked',data:{id:'a1',callId:'c-never',toolName:'bash',reason:'policy never'}},
+    {seq:4,time:4,type:'approval/decided',data:{id:'a1',outcome:'rejected'}},
+  ];
+  const stats=applyApprovalControls(calls,events);
+  assert.equal(stats.linked,1);assert.equal(calls[0].controls[0].mode,'never');
+  assert.match(controlTitle(calls[0].controls[0],'en'),/Never-ask policy/);
+
+  assert.equal(diagnosticLayer({code:'SANDBOX_ESCALATION_REJECTED'}),'control');
+  assert.equal(diagnosticLayer({code:'SANDBOX_ESCALATION_UNAVAILABLE'}),'host-environment');
+  assert.equal(diagnosticLayer({code:'EXEC_HOST_OUTCOME_UNKNOWN'}),'recorded-outcome');
+  assert.equal(diagnosticLayer({code:'INVALID_TOOL_COMPOSITION'}),'tool-contract');
+  assert.match(classificationNote({code:'FS_SANDBOX_DENIED'}),/沙箱/);
+  assert.match(classificationNote({code:'AUTO_REVIEW_DENIED'}),/自动审核/);
+  const draft=buildDiagnosisDraft({group:{code:'CODE_EXCEPTION',label:'程序异常',tool:'cua_run_code',entries:[{seq:1,result:2,turn:1,tool:'cua_run_code',status:'error',code:'CODE_EXCEPTION',session:'s1',cut:10}]}});
+  assert.ok(draft.includes('references/code-execution.md'));
 });

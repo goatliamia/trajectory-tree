@@ -154,6 +154,17 @@ const categoryCases = [
   ['cordis_inspect_query', ['platform', 'provider', 'method'], 'Run a read-only Inspect query.', 'plugin'],
   ['plugin_manager', ['action', 'target'], 'Manage plugins in this profile.', 'plugin'],
   ['get_goal', [], 'Read the current session goal.', 'coop'],
+  ['run_code', ['code'], 'Execute TypeScript. Show selected text and images with inspect(...values).', 'run'],
+  ['cua_run_code', ['code'], 'Execute CUA program and inspect desktop state.', 'run'],
+  ['job_output', ['job_id'], 'Read background job output.', 'run'],
+  ['team_task_update', ['task_id', 'expected_revision', 'blocked_by', 'write_scopes'], 'Update team task.', 'coop'],
+  ['schedule_create', ['rrule', 'title'], 'Create recurring schedule.', 'coop'],
+  ['document_render', ['input', 'dpi', 'pages'], 'Render document pages.', 'file'],
+  ['document_recalculate', ['input', 'format'], 'Recalculate workbook.', 'file'],
+  ['apply_patch', ['input'], 'Apply patch across files.', 'file'],
+  ['str_replace_editor', ['path', 'command'], 'View or edit files.', 'file'],
+  ['list_subagent_models', ['provider', 'model'], 'Inspect routes for explicit subagent model selection.', 'coop'],
+  ['cordis_inspect', ['query'], 'Inspect runtime APIs.', 'plugin'],
   ['mystery_tool', [], '', 'other'],
 ];
 for (const [name, properties, description, expected] of categoryCases) {

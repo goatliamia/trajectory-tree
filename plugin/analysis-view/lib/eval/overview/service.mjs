@@ -31,6 +31,17 @@ function loadRuntime() {
   ]).then(([llm, stream, pressure]) => ({ stream: { ...llm, ...stream }, pressure }));
 }
 
+function workspaceDirectory(registry, workspace) {
+  if (typeof workspace?.path === 'string' && workspace.path) return workspace.path;
+  if (workspace?.defaultEnvironmentId && typeof registry?.environments?.mainDirectory === 'function') {
+    try {
+      const directory = registry.environments.mainDirectory(workspace.defaultEnvironmentId);
+      if (typeof directory === 'string' && directory) return directory;
+    } catch {}
+  }
+  return '';
+}
+
 const CACHE_BYTES = 20 * 1024 * 1024;
 const CACHE_SESSIONS = 1024;
 
@@ -50,11 +61,12 @@ export class OverviewService {
     const projects = [], sessions = [], seen = new Set();
     for (const workspace of [...registry.list()].sort((a,b) => new Date(b.updatedAt ?? 0)-new Date(a.updatedAt ?? 0))) {
       const project = projects.length;
-      projects.push({ id: workspace.id, name: workspace.title || basename(workspace.path) });
+      const cwd = workspaceDirectory(registry, workspace);
+      projects.push({ id: workspace.id, name: workspace.title || (cwd ? basename(cwd) : workspace.id) });
       for (const id of [...workspace.sessionIds].reverse()) {
         if (archived.has(id) || seen.has(id)) continue;
         seen.add(id);
-        sessions.push({ id, cwd: workspace.path, project });
+        sessions.push({ id, cwd, project });
       }
     }
     return { projects, sessions };

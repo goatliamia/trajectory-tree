@@ -155,14 +155,23 @@ export function computeCost(events) {
 export function classifyTool(definition, name = "") {
   const properties = (definition && definition.parameters && definition.parameters.properties) || {};
   const has = (key) => Object.prototype.hasOwnProperty.call(properties, key);
+  const toolName = String(name || (definition && definition.name) || "").toLowerCase();
   if (has("file_path") || has("path")) return "file";
-  if (has("command")) return "run";
+  if (has("input") && (has("format") || has("dpi") || has("pages"))) return "file";
+  if (has("code") || has("command") || has("job_id")) return "run";
   if (has("url") || has("queries")) return "web";
   if (has("session") || has("session_id") || has("session_ids") || has("seq")) return "context";
-  if (has("todos") || has("objective") || has("max_rounds") || has("after_seconds") || has("every_seconds") || has("cron") || has("daily") || has("weekly")) return "coop";
+  if (has("todos") || has("objective") || has("max_rounds") || has("after_seconds") || has("every_seconds") || has("cron") || has("daily") || has("weekly") || has("rrule")) return "coop";
+  if (has("task_id") || has("expected_revision") || has("blocked_by") || has("write_scopes")) return "coop";
   if (has("questions") || has("prompt") || has("script") || has("agent") || has("agent_id") || has("message")) return "coop";
+  if (/^(?:cua_)?run_?code$|^(?:pwsh|powershell|bash|shell|job_|terminal_|user_terminal_)/.test(toolName)) return "run";
+  if (/^(?:apply_patch|read|write|edit|multi_edit|str_replace_editor|glob|grep|present|lsp)$|^document_/.test(toolName)) return "file";
+  if (/^(?:web_|fetch_url)/.test(toolName)) return "web";
+  if (/^(?:cordis_|plugin_manager|mcp_)/.test(toolName)) return "plugin";
+  if (/^(?:skill|trajectory_|session_event_|session_search|session_read|session_trace|list_session|list_workspace)/.test(toolName)) return "context";
+  if (/^(?:subagent|team_task_|schedule_|todo_|ask_user_|exit_plan_|send_message|session_send_message|list_agents|wait_agent|interrupt_agent|list_subagent_models|get_goal|create_goal|update_goal|enter_worktree|exit_worktree|change_host|list_host)/.test(toolName)) return "coop";
   if (has("provider") || has("service") || has("entry") || has("event")) return "plugin";
-  const text = (String(name) + " " + String((definition && definition.description) || "")).toLowerCase();
+  const text = (toolName + " " + String((definition && definition.description) || "")).toLowerCase();
   if (/skill|instruction/.test(text)) return "context";
   if (/plugin|provider|inspect|cordis|mcp/.test(text)) return "plugin";
   if (/goal|schedule|reminder|todo|subagent|agent|workflow|ralph|message|question|plan/.test(text)) return "coop";
@@ -573,6 +582,9 @@ function classifyByName(ctx) {
     try {
       const tools = ctx.get("tools");
       definition = tools && typeof tools.get === "function" ? tools.get(name) : undefined;
+      if (definition === undefined && tools && typeof tools.getRegistration === "function") {
+        definition = tools.getRegistration(name);
+      }
     } catch {
       definition = undefined;
     }

@@ -5,18 +5,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { requestUsageEvidence, buildRequestContextIndex, readRequestContextEvidence } from '../../analyzers/request-context-evidence.mjs';
 const require = createRequire(realpathSync(fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-token-meter/package.json'))));
 const llm = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')).href);
-let SurfaceManager;
-try {
-  ({ SurfaceManager } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session/surface')).href));
-} catch {
-  const sessionMod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session')).href);
-  const storeMod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session-store')).href);
-  SurfaceManager = class {
-    constructor(rows) { this._rows = rows; }
-    get nodes() { return storeMod.foldSurface(this._rows).nodes; }
-    deriveEventMessage(ev) { return sessionMod.deriveEventMessage(ev, storeMod.foldSurface(this._rows).projectedMessages); }
-  };
-}
+const sessionMod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session')).href);
+const storeMod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session-store')).href);
+const catalogMod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session-format-catalog/message-projections')).href);
 const user=text=>llm.createUserMessage({source:{kind:'user'},content:[{type:'text',text}]});
 const assistant=text=>llm.createAssistantMessage({source:{kind:'model',provider:'test',model:'m'},content:[{type:'text',text}]});
 let n=0;
@@ -37,7 +28,7 @@ const events=[
   e('llm/retry-started',{turn:1,step:3}),
   e('assistant/message',{turn:1,step:3,message:assistant('C'),stream:[],usage:usage(100,1200)},{surfaceOp:'append'}),
 ];
-const build=rows=>buildRequestContextIndex({session:'fixture',events:rows,SurfaceManager,lastAssistantStreamChunk:llm.lastAssistantStreamChunk});
+const build=rows=>buildRequestContextIndex({session:'fixture',events:rows,foldSurface:storeMod.foldSurface,deriveEventMessage:sessionMod.deriveEventMessage,projections:catalogMod.currentSessionMessageProjections,lastAssistantStreamChunk:llm.lastAssistantStreamChunk});
 const index=build(events);
 assert.equal(index.requests.length,4,'explicit retry gets another settlement group');
 const append=readRequestContextEvidence(index,{contextCut:{session:'fixture',asOfSeq:6},surfaceSeq:6});
@@ -60,4 +51,14 @@ const repeated=[...events.slice(0,11),{...events[10],seq:11}];
 assert.equal(build(repeated).requests.length,3,'repeat settlements in one slot replace rather than double-count');
 assert.throws(()=>readRequestContextEvidence(index,{contextCut:{session:'wrong',asOfSeq:6}}),/mismatch/);
 assert.throws(()=>readRequestContextEvidence(index,{contextCut:{session:'fixture',asOfSeq:6},surfaceSeq:8}),/outside/);
+// DSH 0.4 image/offload folds cleanly through projections
+const offloadEvents=[
+  {seq:0,time:1001,type:'system/message',surfaceOp:'append',data:{turn:1,step:1,message:llm.createSystemMessage('system')}},
+  {seq:1,time:1002,type:'user/message',surfaceOp:'append',data:llm.createUserMessage({source:{kind:'user'},content:[{type:'text',text:'pic'},{type:'image',data:'AAAA',mimeType:'image/png'}]})},
+  {seq:2,time:1003,type:'image/offload',data:{targets:[{seq:1,imageIndexes:[0]}]}},
+  {seq:3,time:1004,type:'assistant/message',surfaceOp:'append',data:{turn:1,step:1,message:assistant('ok'),stream:[],usage:usage(50,50)}},
+];
+const offloadIndex=build(offloadEvents);
+assert.equal(offloadIndex.requests.length,1);
+assert.equal(offloadIndex.firstRequestBySurfaceSeq[1],'request:3');
 console.log('PASS request context evidence: disjoint usage, missing counters, exact surface prefix, first exposure, canceled input, retries, stream usage and retrospective cuts');

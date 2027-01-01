@@ -40,6 +40,14 @@ export function overviewProjectionVersion(profile){
   return hash(parts.join('\n'));
 }
 
+function workspaceDirectory(registry,workspace){
+  if(typeof workspace?.path==='string'&&workspace.path)return workspace.path;
+  if(workspace?.defaultEnvironmentId&&typeof registry?.environments?.mainDirectory==='function'){
+    try{const directory=registry.environments.mainDirectory(workspace.defaultEnvironmentId);if(typeof directory==='string'&&directory)return directory;}catch{}
+  }
+  return '';
+}
+
 export class EvalWorkspaceService {
   constructor(ctx,overview,{profile=ctx.get('profileContext'),cr,cacheRoot,collect=collectCurrentPreset,collectAll}={}){
     this.ctx=ctx;this.overview=overview;this.profile=profile;this.cr=cr;this.collect=collect;
@@ -55,7 +63,13 @@ export class EvalWorkspaceService {
       overview.augment=(id,cwd,observation,signal,data)=>this.augment(id,cwd,observation,signal,data);
     }
   }
-  workspaces(){return [...(this.ctx.get('workspaceRegistry')?.list?.()??[])].map(w=>({id:w.id,name:w.title||basename(w.path)||w.path,path:w.path}));}
+  workspaces(){
+    const registry=this.ctx.get('workspaceRegistry');
+    return [...(registry?.list?.()??[])].map(w=>{
+      const path=workspaceDirectory(registry,w);
+      return {id:w.id,name:w.title||(path?basename(path):w.id),path};
+    });
+  }
   workspace(id){
     const rows=this.workspaces();
     if(!id||id==='all')return {id:'all',name:'全部工作区',path:'',scope:'all'};
@@ -66,17 +80,22 @@ export class EvalWorkspaceService {
     return this.sdk??=Promise.resolve().then(async()=>{
       const sdk=createRequire(this.profile.installAnchor);
       const tryLoad=async name=>{try{return await import(pathToFileURL(sdk.resolve(name)).href);}catch{return null;}};
-      const [session,store,surface,meter]=await Promise.all([
+      const [session,store,meter,catalog]=await Promise.all([
         tryLoad('@deepseek-ai/dsh-session'),
         tryLoad('@deepseek-ai/dsh-session-store'),
-        tryLoad('@deepseek-ai/dsh-session/surface'),
         tryLoad('@deepseek-ai/dsh-token-meter/estimate'),
+        tryLoad('@deepseek-ai/dsh-session-format-catalog/message-projections'),
       ]);
-      const deriveEventMessage=session?.deriveEventMessage??surface?.deriveEventMessage;
-      const foldSurface=store?.foldSurface??surface?.foldSurface;
+      const deriveEventMessage=session?.deriveEventMessage;
+      const foldSurface=store?.foldSurface;
       const canonicalHeader=store?.canonicalHeader??session?.canonicalHeader;
       if(typeof deriveEventMessage!=='function'||typeof foldSurface!=='function')throw Error('DSH session surface helpers unavailable');
-      return {deriveEventMessage,foldSurface,canonicalHeader,
+      let projections=Array.isArray(catalog?.currentSessionMessageProjections)?[...catalog.currentSessionMessageProjections]:null;
+      if(!projections){
+        const offload=await tryLoad('@deepseek-ai/dsh-compaction-image-offload/projection');
+        projections=offload?.imageOffloadProjection?[offload.imageOffloadProjection]:[];
+      }
+      return {deriveEventMessage,foldSurface,canonicalHeader,projections,
         estimateMessage:meter?.estimateMessage,estimateContent:meter?.estimateContent,estimateToolsTokens:meter?.estimateToolsTokens};
     });
   }
@@ -119,7 +138,7 @@ export class EvalWorkspaceService {
           Object.assign(this.progress,{complete:true,unread:row.unread,capturedAt:Date.now()});
         }
       }
-    })().catch(error=>{if(idle.signal.aborted)this.progress.paused=true;else if(!this.controller.signal.aborted)this.progress.error='历史统计读取未完成，可以重新刷新。';})
+    })().catch(()=>{if(idle.signal.aborted)this.progress.paused=true;else if(!this.controller.signal.aborted)this.progress.error='历史统计读取未完成，可以重新刷新。';})
       .finally(()=>{clearInterval(check);this.progress.loading=false;this.progress.revision++;this.job=null;});
     return this.job;
   }
@@ -133,7 +152,7 @@ export class EvalWorkspaceService {
     if(!cached||refresh||Date.now()-cached.at>30000){
       let task=this.pending.get(workspace.id);
       if(!task){
-        const collector=workspace.id==='all'?this.collectAll:this.collect;
+        const collector=workspace.id==='all'||!workspace.path?this.collectAll:this.collect;
         task=collector({home:this.profile.home,profileRoot:this.profile.dir,cwd:workspace.path,workspaces:this.workspaces(),anchor:this.profile.installAnchor,
           profile:this.profile.name,overlays:this.profile.overlays,overlayPaths:this.profile.overlayPaths}).then(async value=>{
             this.controller.signal.throwIfAborted();
@@ -163,7 +182,7 @@ export class EvalWorkspaceService {
     let manager=this.managers.get('profile');
     if(!manager){
       const service=new DshManagement({home:this.profile.home,profileRoot:this.profile.dir,workspace:this.profile.cwd,
-        workspaces:()=>this.workspaces().map(row=>row.path),
+        workspaces:()=>this.workspaces().map(row=>row.path).filter(Boolean),
         storage:join(this.cacheRoot,'management'),api:await loadManagementSdk(this.profile.installAnchor),
         editConfig:(change,source)=>editNativeConfig(this.ctx,change,source),
         reconcile:async receipt=>{

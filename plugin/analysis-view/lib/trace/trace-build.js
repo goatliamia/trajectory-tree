@@ -22,17 +22,27 @@ const argumentSignature = (name, args) => {
   catch { normalized = String(args ?? ''); }
   return createHash('sha256').update(name + '\0' + normalized).digest('hex');
 };
-const argumentTarget = args => {
+const argumentTarget = (args, name = '') => {
   try {
     const value=typeof args==='string'?JSON.parse(args):args;
-    const target=value?.file_path??value?.path??value?.filePath;
-    if(typeof target!=='string')return null;
+    let target=value?.file_path??value?.path??value?.filePath;
+    if(typeof target!=='string'){
+      if(name==='apply_patch'&&typeof value?.input==='string'){
+        target=/\*\*\* (?:Add|Update|Delete) File:\s*([^\r\n]+)/.exec(value.input)?.[1]?.trim();
+      } else if(String(name).startsWith('document_')&&typeof value?.input==='string'){
+        target=value.input;
+      } else if(name==='present'&&Array.isArray(value?.files)){
+        const first=value.files[0];
+        target=typeof first==='string'?first:first?.path;
+      }
+    }
+    if(typeof target!=='string'||!target)return null;
     const normalized=target.replace(/\\+/g,'/').replace(/\/+/g,'/');
     return /^[A-Za-z]:\//.test(normalized)?normalized.toLowerCase():normalized;
   } catch { return null; }
 };
 const argumentText = args => typeof args === 'string' ? args : JSON.stringify(args ?? {});
-const codeMode = name => /^run_?code$/i.test(name || '');
+const codeMode = name => /^(?:cua_)?run_?code$/i.test(name || '');
 function shellCommand(args) {
   try {
     const value = typeof args === 'string' ? JSON.parse(args) : args;
@@ -53,7 +63,7 @@ function attachToolFeedback(call,raw,output){
   call.measure=settleToolMeasure(call.name,call.measure??inputToolMeasure(call.name,raw),output,call.status);
   const exit=/(?:^|\n)\[exit code: (-?\d+)\]\s*$/.exec(output);
   if(call.status!=='error'&&!(exit&&Number(exit[1])!==0))return;
-  const args=feedbackArgs(raw),program=isProgramTool(call.name),source=program?args.code:powerShellScript(args.command??args.cmd,call.name,args.shell)?.text;
+  const args=feedbackArgs(raw),program=codeMode(call.name)||isProgramTool(call.name),source=program?args.code:powerShellScript(args.command??args.cmd,call.name,args.shell)?.text;
   call.codeFrames=recordedDiagnostics({name:call.name,output:call.error?.message?call.error.message+'\n'+output:output,source,program});
 }
 
@@ -84,7 +94,7 @@ export function projectSession(rows, source = {}) {
       if (call?.resultSeq != null) { diagnostics.duplicateResults++; continue; }
       if (!call) {
         call = { id: d.subCallId, seq: e.seq, name: d.name, signature: argumentSignature(d.name, d.arguments),
-          target: argumentTarget(d.arguments), args: excerpt(argumentText(d.arguments), 6000), start: e.time,
+          target: argumentTarget(d.arguments, d.name), args: excerpt(argumentText(d.arguments), 6000), start: e.time,
           end: null, resultSeq: null, status: 'unknown', error: null, result: null, inner: true,
           rootSeq: root.call.seq, startSeq: e.type === 'tool/ptc-dispatch-start' ? e.seq : null,measure:inputToolMeasure(d.name,d.arguments) };
         root.step.calls.push(call); dispatches.set(dispatchId, call);
@@ -93,7 +103,7 @@ export function projectSession(rows, source = {}) {
       if (e.type === 'tool/ptc-dispatch') {
         const output = textOf(d.content);
         Object.assign(call, { seq: e.seq, name: d.name, signature: argumentSignature(d.name, d.arguments),
-          target: argumentTarget(d.arguments), args: excerpt(argumentText(d.arguments), 6000), end: e.time,
+          target: argumentTarget(d.arguments, d.name), args: excerpt(argumentText(d.arguments), 6000), end: e.time,
           resultSeq: e.seq, status: d.isError || d.error ? 'error' : 'returned', error: d.error || null,
           result: excerpt(output, 8000) });
         attachFailure(call, d, output, isShellTool(call.name) ? shellCommand(d.arguments) : undefined);
@@ -129,7 +139,7 @@ export function projectSession(rows, source = {}) {
       if (!step) throw new Error(`Call outside a step at seq ${e.seq}`);
       const id = key(d.turn, d.step, d.callId);
       if (calls.has(id)) throw new Error(`Duplicate call at seq ${e.seq}`);
-      const call = { id: d.callId, seq: e.seq, name: d.name, signature: argumentSignature(d.name, d.arguments), target: argumentTarget(d.arguments), args: excerpt(argumentText(d.arguments), 2200), start: e.time, end: null, resultSeq: null, status: 'unknown', error: null, result: null };
+      const call = { id: d.callId, seq: e.seq, name: d.name, signature: argumentSignature(d.name, d.arguments), target: argumentTarget(d.arguments, d.name), args: excerpt(argumentText(d.arguments), 2200), start: e.time, end: null, resultSeq: null, status: 'unknown', error: null, result: null };
       if (isShellTool(d.name)) shellCommands.set(call, shellCommand(d.arguments));
       call.measure=inputToolMeasure(d.name,d.arguments);callArguments.set(call,d.arguments);
       step.calls.push(call); calls.set(id, call); roots.set(d.callId, { call, step });
@@ -148,7 +158,7 @@ export function projectSession(rows, source = {}) {
     } else if (e.type === 'llm/retry') {
       const step = getStep(d.turn, d.step);
       if (step) step.retries.push({ seq: e.seq, time: e.time, delayMs: d.delayMs, failure: d.failure });
-    } else if (['compaction/start', 'compaction/end', 'subagent/catalog'].includes(e.type)) {
+    } else if (['compaction/start', 'compaction/end', 'compaction/prune', 'compaction/summary', 'image/offload', 'environment/change', 'subagent/catalog'].includes(e.type)) {
       const marker = { type: e.type, seq: e.seq, time: e.time, childId: d.childId, label: d.label,
         ...(e.type === 'subagent/catalog' ? { name: d.name, mode: d.mode, catalogVersion: d.version, parentId: header.id } : {}) };
       turn.markers.push(marker);
@@ -185,8 +195,10 @@ export function projectSession(rows, source = {}) {
 
 // Deterministic execution units. No viewport, prompt summary or model judgment.
 const endOf = t => t.end ?? t.steps.at(-1)?.end ?? t.start;
-const writes = new Set(['edit','write','apply_patch','multi_edit','write_file']);
-const reads = new Set(['read','read_file','read_text_file']);
+const writes = new Set(['edit','write','apply_patch','multi_edit','write_file','str_replace_editor']);
+const reads = new Set(['read','read_file','read_text_file','str_replace_editor']);
+const isReadCall = c => reads.has(c.name) && (c.name !== 'str_replace_editor' || /"command"\s*:\s*"view"/.test(c.args?.text || ''));
+const isWriteCall = c => writes.has(c.name) && (c.name !== 'str_replace_editor' || !/"command"\s*:\s*"view"/.test(c.args?.text || ''));
 const serviceConditions = new Set(['SESSION_QUERY_PERSISTENCE_FAILED']);
 const reasonNames = {FS_NOT_OBSERVED:'目标文件尚未读取',FS_STALE_VERSION:'文件版本已变化',SESSION_QUERY_PERSISTENCE_FAILED:'历史存储不可用',TOOL_TIMEOUT:'工具调用超时'};
 const unique = values => [...new Set(values.filter(Boolean))];
@@ -209,7 +221,7 @@ export function analyzeTraceOverview(session) {
     for(const step of turn.steps){
       const byCondition=new Map();
       for(const call of step.calls.filter(c=>c.status==='error')){
-        const condition=conditionOf(call),family=writes.has(call.name)?'file-change':call.name;
+        const condition=conditionOf(call),family=isWriteCall(call)?'file-change':call.name;
         const key=condition+'|'+(serviceConditions.has(condition)?'shared-service':family)+(condition.startsWith('TOOL_ERROR:')?'|'+(call.signature||call.seq):'');
         if(!byCondition.has(key))byCondition.set(key,{key,condition,family,steps:[step.number],start:step.start,end:step.end,failed:[],pairs:[]});
         const batch=byCondition.get(key);batch.failed.push(call);
@@ -239,13 +251,13 @@ export function analyzeTraceOverview(session) {
       const resolvedAt=complete?Math.max(...e.pairs.map(p=>p.successTime)):null;
       const readProof=e.failed.map(c=>{
         const pair=e.pairs.find(p=>p.failedSeq===c.seq);
-        return pair&&c.target?calls.find(r=>reads.has(r.name)&&r.status==='returned'&&r.target===c.target
+        return pair&&c.target?calls.find(r=>isReadCall(r)&&r.status==='returned'&&r.target===c.target
           &&invocationSeq(r)>c.resultSeq&&r.resultSeq<startByAnchor.get(pair.successSeq)):null;
       });
       const readConfirmed=complete&&readProof.every(Boolean)&&e.failed.every(c=>c.target);
       const earliestError=readConfirmed?Math.min(...e.failed.map(c=>c.resultSeq)):null;
       const latestRetry=readConfirmed?Math.max(...e.pairs.map(p=>startByAnchor.get(p.successSeq))):null;
-      const readCalls=readConfirmed?calls.filter(c=>reads.has(c.name)&&c.status==='returned'&&e.targets.includes(c.target)
+      const readCalls=readConfirmed?calls.filter(c=>isReadCall(c)&&c.status==='returned'&&e.targets.includes(c.target)
         &&invocationSeq(c)>earliestError&&c.resultSeq<latestRetry).map(c=>c.seq):[];
       const modification=e.family==='file-change',operationCount=unique(e.failed.map(c=>c.signature||String(c.seq))).length,successReturnCount=unique(e.pairs.map(p=>p.successSeq)).length;
       const firstLabel=modification?`${operationCount} 处修改受阻`:`${e.failed.length} 次调用报错`;
@@ -268,7 +280,7 @@ export function analyzeTraceOverview(session) {
       errors:turn.errors,episodeIds:ownEpisodes.map(e=>e.id),episodeCount:ownEpisodes.length,
       unconfirmedCount:ownEpisodes.reduce((n,e)=>n+e.unconfirmedCount,0),confirmedCount:ownEpisodes.reduce((n,e)=>n+e.confirmedCount,0),
       continuationMs:Math.max(0,...ownEpisodes.map(e=>e.continuationMs||0)),
-      retryCount:turn.steps.reduce((n,s)=>n+s.retries.length,0),stop: ['aborted','interrupted','error'].includes(turn.reason?.kind)?turn.reason.kind:null,
+      retryCount:turn.steps.reduce((n,s)=>n+s.retries.length,0),stop: ['aborted','interrupted','error','max-tokens','blocked','forked'].includes(turn.reason?.kind)?turn.reason.kind:null,
       summary:ownEpisodes.length===1?ownEpisodes[0].summary:ownEpisodes.length>1?(ownEpisodes.every(e=>e.complete)?`${ownEpisodes.length} 段受阻，均有后续成功`:`${ownEpisodes.length} 段受阻，部分结果待确认`):''});
   }
   const errorOrder=facts.filter(f=>f.errors).sort((a,b)=>

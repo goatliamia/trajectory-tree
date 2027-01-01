@@ -95,8 +95,12 @@ for(const declaration of declarations.sort((a,b)=>(a.config.order??0)-(b.config.
     collected.push(...registrations(row));
   }
   const persona=ownRows.find(row=>row.name==='@deepseek-ai/dsh-persona')?.config??{};
+  const nativeAllow=effective.find(row=>row.name==='@deepseek-ai/dsh-tool-registry-native')?.config?.allow;
+  const allowedTools=Array.isArray(nativeAllow)?new Set(nativeAllow):null;
+  const filteredOutTools=new Set();
   const toolMap=new Map();
   for(const item of collected.filter(row=>row.kind==='tool')){
+    if(allowedTools&&!allowedTools.has(item.name)){filteredOutTools.add(item.name);continue;}
     const prior=toolMap.get(item.name);if(prior?.scope==='preset'&&item.scope==='host')continue;
     const configured=effective.find(row=>row.id===item.entry&&row.scope===item.scope);
     toolMap.set(item.name,{...item,description:typeof configured?.config?.description==='string'?configured.config.description:item.description});
@@ -117,7 +121,7 @@ for(const declaration of declarations.sort((a,b)=>(a.config.order??0)-(b.config.
   const system=[];
   if(typeof persona.prefix==='string'&&persona.prefix)system.push({name:persona.complete?'完整系统提示':'预设身份前缀',body:persona.prefix,package:'@deepseek-ai/dsh-persona',kind:'persona',scope:'preset',tokens:estimate(persona.prefix),template:persona.prefix.includes('{{'),provenance:sourceForModule('@deepseek-ai/dsh-agent-preset',bundleInventory)});
   if(!persona.complete){
-    const unique=new Set(typeof persona.prefix==='string'?['deployment:persona-prefix','deployment:persona-suffix']:[]);for(const item of collected.filter(row=>row.kind==='section')){if(unique.has(item.name)||item.staticText==='')continue;unique.add(item.name);system.push({...item,body:item.staticText??item.fragments.join('\n\n'),template:true,tokens:null});}
+    const unique=new Set(typeof persona.prefix==='string'?['deployment:persona-prefix','deployment:persona-suffix']:[]);for(const item of collected.filter(row=>row.kind==='section')){if(unique.has(item.name)||item.staticText===''||(item.name.startsWith('tool:')&&filteredOutTools.has(item.name.slice(5))))continue;unique.add(item.name);system.push({...item,body:item.staticText??item.fragments.join('\n\n'),template:true,tokens:null});}
   }
   if(typeof persona.suffix==='string'&&persona.suffix)system.push({name:'预设后置说明',body:persona.suffix,package:'@deepseek-ai/dsh-persona',kind:'persona',scope:'preset',tokens:estimate(persona.suffix),template:persona.suffix.includes('{{')});
   const injectionMap=new Map();for(const item of collected.filter(row=>(row.kind==='context'||row.kind==='producer'&&row.modelFacing)&&!['plugin','skill-catalog','skill-invocation','agent-instructions'].includes(row.name))){

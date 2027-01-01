@@ -9,14 +9,29 @@ const canonical = value => Array.isArray(value) ? value.map(canonical) : value &
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 
-export function buildRequestContextIndex({ session, events, SurfaceManager, lastAssistantStreamChunk, asOfSeq = events.at(-1)?.seq ?? -1 }) {
+export function buildRequestContextIndex({ session, events, foldSurface, deriveEventMessage, projections = [], SurfaceManager, lastAssistantStreamChunk, asOfSeq = events.at(-1)?.seq ?? -1 }) {
   const cut = evidenceCut(session, events, asOfSeq);
-  if (typeof SurfaceManager !== 'function' || typeof lastAssistantStreamChunk !== 'function') throw Error('Official surface and stream helpers are required');
-  const prefix = [], surface = new SurfaceManager(prefix), requests = [], firstRequestBySurfaceSeq = {};
+  const useFold = typeof foldSurface === 'function' && typeof deriveEventMessage === 'function';
+  if ((!useFold && typeof SurfaceManager !== 'function') || typeof lastAssistantStreamChunk !== 'function') {
+    throw Error('Official surface and stream helpers are required');
+  }
+  const scoped = events.slice(0, asOfSeq + 1);
+  const projectedAt = new Map();
+  const wrappedProjections = useFold && Array.isArray(projections) ? projections.map(projection => ({
+    type: projection.type,
+    project(event, context) {
+      const updates = projection.project(event, context);
+      projectedAt.set(event.seq, updates);
+      return updates;
+    },
+  })) : [];
+  const folded = useFold ? foldSurface(scoped, wrappedProjections) : null;
+  const replacementsBySeq = new Map((folded?.replacements ?? []).map(row => [row.seq, row]));
+  const currentNodes = [], currentProjected = new Map();
+  const prefix = [], surface = useFold ? null : new SurfaceManager(prefix), requests = [], firstRequestBySurfaceSeq = {};
   const byId = new Map(), groups = new Map(), epochs = new Map(), starts = new Map();
   let header = null, previousNodes = [], previousRequest = null, replacements = [], contexts = [];
-  for (const event of events) {
-    if (event.seq > asOfSeq) break;
+  for (const event of scoped) {
     const d = event.data || {}, stepKey = d.turn + ':' + d.step;
     if (event.type === 'step/start') starts.set(stepKey, { seq: event.seq, time: event.time });
     if (event.type === 'llm/retry-started') epochs.set(stepKey, (epochs.get(stepKey) || 0) + 1);
@@ -31,7 +46,9 @@ export function buildRequestContextIndex({ session, events, SurfaceManager, last
       const groupKey = stepKey + ':' + (epochs.get(stepKey) || 0);
       let request = groups.get(groupKey);
       if (!request) {
-        const nodes = surface.nodes.filter(seq => surface.deriveEventMessage(prefix[seq]) !== null);
+        const nodes = useFold
+          ? currentNodes.filter(seq => deriveEventMessage(prefix[seq], currentProjected) !== null)
+          : surface.nodes.filter(seq => surface.deriveEventMessage(prefix[seq]) !== null);
         let common = 0;
         while (common < previousNodes.length && common < nodes.length && previousNodes[common] === nodes[common]) common++;
         request = { id: 'request:' + event.seq, inputCut: { session, asOfSeq: event.seq - 1 },
@@ -64,9 +81,22 @@ export function buildRequestContextIndex({ session, events, SurfaceManager, last
     if (event.surfaceOp && typeof event.surfaceOp === 'object') replacements.push({ seq: event.seq,
       startSeq: event.surfaceOp.startSeq, endSeq: event.surfaceOp.endSeq });
     prefix.push(event);
+    if (useFold) {
+      const updates = projectedAt.get(event.seq);
+      if (updates) for (const [seq, message] of updates) currentProjected.set(seq, message);
+      if (event.surfaceOp === 'append') {
+        currentNodes.push(event.seq);
+      } else if (event.surfaceOp && typeof event.surfaceOp === 'object') {
+        const rep = replacementsBySeq.get(event.seq);
+        const startSeq = rep?.shadowedSeqs?.[0] ?? event.surfaceOp.startSeq;
+        const startIdx = currentNodes.indexOf(startSeq);
+        const count = rep?.shadowedSeqs ? rep.shadowedSeqs.length : (currentNodes.indexOf(event.surfaceOp.endSeq) - startIdx + 1);
+        if (startIdx >= 0 && count > 0) currentNodes.splice(startIdx, count, event.seq);
+      }
+    }
   }
   return { cut, requests, byId, firstRequestBySurfaceSeq,
-    coverage: { source: 'durable assistant settlements + official SurfaceManager and stream helper',
+    coverage: { source: useFold ? 'durable assistant settlements + official foldSurface and stream helper' : 'durable assistant settlements + official SurfaceManager and stream helper',
       grouping: 'same turn/step replaces its sample until llm/retry-started; not an independent billed-request count',
       positionBasis: 'logical surface immediately before its first settlement; not provider wire',
       limits: ['Cache usage is a whole-request observation, not a per-message cached span.',

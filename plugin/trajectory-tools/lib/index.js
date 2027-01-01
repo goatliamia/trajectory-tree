@@ -67,6 +67,10 @@ function blockText(block, out) {
     case "tool-result":
       if (Array.isArray(block.content)) for (const nested of block.content) blockText(nested, out);
       break;
+    case "tool-addition":
+    case "tool-removal":
+      out.push(block.type, block.toolName);
+      break;
     default:
       break;
   }
@@ -81,6 +85,8 @@ function turnEndText(reason) {
       return "aborted";
     case "max-tokens":
     case "interrupted":
+    case "forked":
+    case "blocked":
       return reason.kind;
     default:
       return "";
@@ -103,6 +109,9 @@ export function eventText(event) {
       return contentText(data.content);
     case "assistant/message":
       return contentText(data.message && data.message.content);
+    case "system/message":
+    case "developer/message":
+      return contentText((data.message && data.message.content) || data.content);
     case "tool/call":
       return joinParts([data.name, typeof data.arguments === "string" ? data.arguments : JSON.stringify(data.arguments)]);
     case "tool/result":
@@ -110,6 +119,33 @@ export function eventText(event) {
         contentText(data.message && data.message.content),
         data.error && data.error.name,
         data.error && data.error.code,
+        data.error && data.error.reason,
+      ]);
+    case "compaction/summary":
+      return (
+        joinParts([
+          typeof data.summary === "string" ? data.summary : contentText(data.summary),
+          data.shadowedRange ? `${data.shadowedRange.start}..${data.shadowedRange.end}` : "",
+          data.provider,
+          data.model,
+        ]) || "compaction/summary"
+      );
+    case "compaction/prune":
+      return joinParts([
+        "compaction/prune",
+        data.shadowedRange ? `${data.shadowedRange.start}..${data.shadowedRange.end}` : "",
+        Array.isArray(data.shadowedSeqs) && data.shadowedSeqs.length ? `seqs=${data.shadowedSeqs.join(",")}` : "",
+        Number.isFinite(data.shadowedTokenCount) ? `tokens=${data.shadowedTokenCount}` : "",
+      ]);
+    case "image/offload":
+      return joinParts([
+        "image/offload",
+        Array.isArray(data.targets)
+          ? data.targets
+              .map((target) => (target && target.seq !== undefined ? `seq=${target.seq}[${(target.imageIndexes || []).join(",")}]` : ""))
+              .filter(Boolean)
+              .join(" ")
+          : "",
       ]);
     case "todo/write":
       return (data.todos || []).map((todo) => joinParts([todo && todo.status, todo && todo.content])).join("\n");
@@ -196,15 +232,25 @@ export function isInjectedText(text) {
   return String(text === undefined || text === null ? "" : text).trimStart().startsWith(INJECTED_PREFIX);
 }
 
+/** Format V4 人类对话来源集合;除此以外带 source.kind 的 user/message 均属宿主/插件上下文注入。 */
+const HUMAN_DIALOGUE_KINDS = new Set(["user", "user-question-reply", "im"]);
+
 /**
- * 机器注入的上下文(source.kind === "plugin"),不是人说的话。
- * 与 isInjectedText 互补:后者认的是文本前缀(workspace 指令那一类),
- * 前者认的是消息来源(模型切换提示、压缩后对账这类 plugin notice —— 它们的正文没有固定前缀)。
+ * 机器/宿主注入的上下文,不是人说的话。
+ * 与 isInjectedText 互补:后者认的是文本前缀(<system-reminder>),
+ * 前者认的是事件类型(system/message、developer/message)与消息来源
+ * (Format V4 直出 producer kind 及 plugin / plugin:* notice)。
  */
 export function isPluginContext(event) {
-  const data = (event && event.data) || {};
+  if (!event || typeof event !== "object") return false;
+  if (event.type === "system/message" || event.type === "developer/message") return true;
+  const data = event.data || {};
   const source = data.source || (data.message && data.message.source);
-  return source !== undefined && source !== null && typeof source.kind === "string" && (source.kind === "plugin" || source.kind.startsWith("plugin:"));
+  const kind = source && typeof source.kind === "string" ? source.kind : null;
+  if (kind === null) return false;
+  if (kind === "plugin" || kind.startsWith("plugin:")) return true;
+  if (event.type === "user/message" && !HUMAN_DIALOGUE_KINDS.has(kind)) return true;
+  return false;
 }
 
 export function isTrajectoryTool(name) {
@@ -256,6 +302,7 @@ export function isSelfEvent(event, selfCallIds) {
 }
 
 function firstToolResultCallId(message) {
+  if (message && message.toolCallId !== undefined) return message.toolCallId;
   for (const block of (message && message.content) || []) {
     if (block && block.type === "tool-result" && block.toolCallId !== undefined) return block.toolCallId;
   }
@@ -531,7 +578,7 @@ async function listSessions(ctx, currentId) {
     for (const record of records) {
       if (!record.live) continue;
       try {
-        const observation = await query.observeSession(record.header.id);
+        const observation = await query.observeSession(record.header.id, { projectionMode: "none" });
         try {
           const last = lastEventOf(observation.events);
           record.lastEventTime = last ? last.time : null;
@@ -704,10 +751,10 @@ export function reconcileMessage(sentence, id = randomUUID()) {
   });
 }
 
-/** 子代理会话没有"跟我说一句"的对象,跳过。 */
+/** 子代理会话没有"跟我说一句"的对象,跳过;用户手动 fork 的主会话仍应参与对账。 */
 function isChildSession(session) {
   const header = (session && session.header) || {};
-  return header.origin === "subagent" || header.parentSession !== undefined;
+  return header.origin === "subagent";
 }
 
 /**

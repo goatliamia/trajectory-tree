@@ -29,6 +29,7 @@ function resolveSkillDir(value,{sdk,profileRequire}){
 export async function readConfiguredSkills(rows,ownRows,{filesystem,sdk,profileRequire,home,cwd,estimate,name}){
   const skillRows=rows.filter(row=>row.name==='@deepseek-ai/dsh-skill-filesystem'),candidates=[],providers=[],skillIssues=[];
   const skills=[],disabledSkills=[],policy=disabledSkillNames(ownRows);
+  const excludedSkills=new Set(rows.filter(row=>row.name==='@deepseek-ai/dsh-tool-skill').flatMap(row=>Array.isArray(row.config?.excludedSkills)?row.config.excludedSkills:[]).filter(v=>typeof v==='string'));
   try{
     for(const [index,row]of skillRows.entries()){
       const custom=[],packageOwners=[];
@@ -61,10 +62,11 @@ export async function readConfiguredSkills(rows,ownRows,{filesystem,sdk,profileR
       const loaded=await providers[candidate.providerIndex].get(candidate,{cwd});if(!loaded)continue;
       const matchedOwner=(candidate._packageOwners??[]).find(([dir])=>loaded.path?.startsWith(dir))?.[1]??null;
       const owner=matchedOwner??(candidate.path?.includes('dsh-agent-preset')?'@deepseek-ai/dsh-agent-preset':null);
-      const policyDisabled=policy.has(candidate.name),invocation=policyDisabled?{modelInvocable:false,userInvocable:false}:candidate.invocation;
+      const policyDisabled=policy.has(candidate.name),excluded=excludedSkills.has(candidate.name);
+      const invocation=policyDisabled||excluded?{modelInvocable:false,userInvocable:false}:candidate.invocation;
       const stat=statSync(loaded.path),destination=invocation?.modelInvocable===false?disabledSkills:skills;
       destination.push({name:candidate.name,description:candidate.description,whenToUse:candidate.whenToUse??null,path:loaded.path,
-        source:candidate.source,sourceLabel:sourceNames[candidate.source]??candidate.source,package:owner,invocation,policyDisabled,nativeInvocation:candidate.invocation,
+        source:candidate.source,sourceLabel:sourceNames[candidate.source]??candidate.source,package:owner,invocation,policyDisabled,excluded,nativeInvocation:candidate.invocation,
         modifiedAt:stat.mtimeMs,bytes:stat.size,...(estimate?{body:loaded.content,
           catalogTokens:estimate(candidate.name+'\n'+candidate.description+(candidate.whenToUse?'\n'+candidate.whenToUse:'')),bodyTokens:estimate(loaded.content)}:{})});
     }

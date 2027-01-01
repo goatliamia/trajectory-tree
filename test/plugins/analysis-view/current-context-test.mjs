@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildCurrentContext, buildRequestContext } from '../../../plugin/trajectory-tools/lib/request-context.js';
 import { CurrentContextService } from '../../../plugin/analysis-view/lib/current-context-service.js';
+import { buildTracePayload } from '../../../plugin/analysis-view/lib/trace/trace-build.js';
+import { traceActors, skillEvents } from '../../../plugin/analysis-view/lib/trace/trace-context.js';
+import { readRuntimeEvidence } from '../../../plugin/analysis-view/lib/trace/eval-evidence.js';
 
 test('current items follow the native replacement/projection and existing category totals', () => {
   const message = (role, source, units, body) => ({ role, source, units, content: [{ type: 'text', text: body }] });
@@ -76,4 +79,111 @@ test('an in-flight read cannot publish after disposal',async()=>{
     read:async()=>{entered();await hold;return {items:[],bodies:new Map(),cut:1,totals:{total:0}};}});
   const pending=service.snapshot('race');await reading;service.dispose();release();
   await assert.rejects(pending,{name:'AbortError'});assert.equal(service.entries.size,0);assert.equal(disposed,1);
+});
+
+test('traceActors matches v3/v4 subagent, subagent_fork, subagent_oar launches and preserves pre-resume catalogs', async () => {
+  const events = [];
+  const push = (type, data, surfaceOp) => events.push({ seq: events.length, time: 1000 + events.length * 10, type, data, ...(surfaceOp ? { surfaceOp } : {}) });
+  // Inherited parent catalog before fork seed must be dropped
+  push('subagent/catalog', { childId: 'parent-old', name: 'old-worker' });
+  push('session/end-seed', { inherited: true });
+  // Own turn 1 before resume: subagent (by meta.name), subagent_fork (by text), subagent_oar (by meta.name), legacy v0-v2 (by childId)
+  push('turn/start', { turn: 1 });
+  push('step/start', { turn: 1, step: 1 });
+  push('tool/call', { turn: 1, step: 1, callId: 'c1', name: 'subagent', arguments: '{}' });
+  push('subagent/catalog', { childId: 'child-1', name: 'researcher' });
+  push('tool/result', { turn: 1, step: 1, message: { toolCallId: 'c1', content: [{ type: 'text', text: 'started subagent researcher' }] }, meta: { kind: 'activation', name: 'researcher' } });
+  push('tool/call', { turn: 1, step: 1, callId: 'c2', name: 'subagent_fork', arguments: '{}' });
+  push('subagent/catalog', { childId: 'child-2', name: 'forker' });
+  push('tool/result', { turn: 1, step: 1, message: { toolCallId: 'c2', content: [{ type: 'text', text: 'started subagent forker' }] } });
+  push('step/end', { turn: 1, step: 1 });
+  push('turn/end', { turn: 1, reason: { kind: 'completed' } });
+  // Untagged restore seed (DSH 0.4 resume) must NOT drop child-1 or child-2!
+  push('session/end-seed', {});
+  push('turn/start', { turn: 2 });
+  push('step/start', { turn: 2, step: 1 });
+  push('tool/call', { turn: 2, step: 1, callId: 'c3', name: 'subagent_oar', arguments: '{}' });
+  push('subagent/catalog', { childId: 'child-3', name: 'oar-runner' });
+  push('tool/result', { turn: 2, step: 1, message: { toolCallId: 'c3', content: [{ type: 'text', text: 'started subagent oar-runner' }] }, meta: { kind: 'activation', name: 'oar-runner' } });
+  push('tool/call', { turn: 2, step: 1, callId: 'c4', name: 'subagent', arguments: '{}' });
+  push('subagent/catalog', { childId: 'legacy-child-4' });
+  push('tool/result', { turn: 2, step: 1, message: { toolCallId: 'c4', content: [{ type: 'text', text: 'spawned legacy-child-4' }] } });
+  push('step/end', { turn: 2, step: 1 });
+  push('turn/end', { turn: 2, reason: { kind: 'completed' } });
+
+  const payload = buildTracePayload(events, 'main');
+  const actors = await traceActors(events, payload, [], async () => []);
+  assert.deepEqual(actors.agentBranches.map(b => b.id), ['child-1', 'child-2', 'child-3', 'legacy-child-4']);
+  assert.equal(actors.agentBranches[0].turn, 1);
+  assert.equal(actors.agentBranches[0].seq, events.find(e => e.data?.callId === 'c1').seq);
+  assert.equal(actors.agentBranches[1].turn, 1);
+  assert.equal(actors.agentBranches[1].seq, events.find(e => e.data?.callId === 'c2').seq);
+  assert.equal(actors.agentBranches[2].turn, 2);
+  assert.equal(actors.agentBranches[2].seq, events.find(e => e.data?.callId === 'c3').seq);
+  assert.equal(actors.agentBranches[3].turn, 2);
+  assert.equal(actors.agentBranches[3].seq, events.find(e => e.data?.callId === 'c4').seq);
+});
+
+test('traceActors skill replay and eval-evidence readRuntimeEvidence fold image/offload and prefer getProjections', async () => {
+  const llm = await import('@deepseek-ai/dsh-llm');
+  const events = [];
+  const push = (type, data, surfaceOp) => events.push({ seq: events.length, time: 2000 + events.length * 10, type, data, ...(surfaceOp ? { surfaceOp } : {}) });
+  push('turn/start', { turn: 1 });
+  push('step/start', { turn: 1, step: 1 });
+  push('request/header', { turn: 1, step: 1, header: { config: { provider: 'deepseek', model: 'deepseek-v4-pro' }, tools: [{ name: 'skill', description: 'load skill', parameters: { type: 'object', properties: {} } }] } });
+  push('user/message', llm.createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'img' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] }), 'append');
+  push('tool/call', { turn: 1, step: 1, callId: 'sk1', name: 'skill', arguments: '{"name":"demo"}' });
+  const skillResultSeq = events.length;
+  push('tool/result', { turn: 1, step: 1, message: llm.createToolResultMessage({ callId: 'sk1', content: [{ type: 'text', text: '<skill_content name="demo"><skill_instructions>Follow demo rules.</skill_instructions></skill_content>' }], isError: false }) }, 'append');
+  push('image/offload', { targets: [{ seq: 3, imageIndexes: [0] }] });
+  push('assistant/message', { turn: 1, step: 1, message: llm.createAssistantMessage({ source: { kind: 'model', provider: 'deepseek', model: 'deepseek-v4-pro' }, content: [{ type: 'text', text: 'done' }] }) }, 'append');
+  push('step/end', { turn: 1, step: 1 });
+  push('turn/end', { turn: 1, reason: { kind: 'completed' } });
+
+  const payload = buildTracePayload(events, 'skill-session');
+  const skills = skillEvents(events, payload.sessions[0]);
+  const actors = await traceActors(events, payload, skills, async () => []);
+  assert.ok(actors.skillAnalysis, 'skillAnalysis succeeds when image/offload is present');
+  assert.equal(actors.skillAnalysis.records.length, 1);
+  assert.equal(actors.skillAnalysis.records[0].intervals[0].fromSeq, skillResultSeq);
+
+  const dataHandle = { readonly: true };
+  let getProjCalled = 0;
+  const ctx = {
+    get(name) {
+      if (name === 'sessionProjections') {
+        return {
+          getProjections(subject, keys) {
+            getProjCalled++;
+            assert.equal(subject, dataHandle);
+            assert.deepEqual(keys, ['contextPressure']);
+            return { asOfSeq: events.at(-1).seq, values: { contextPressure: { pressureTokens: 500, contextWindow: 128000 } }, meta: { contextPressure: { seq: events.at(-1).seq, error: false } } };
+          },
+        };
+      }
+      return undefined;
+    },
+  };
+  const evidence = await readRuntimeEvidence(ctx, { sessionId: 'skill-session', payload, data: dataHandle }, events, new AbortController().signal);
+  assert.equal(getProjCalled, 1);
+  assert.equal(evidence.projections.source, 'sessionProjections.getProjections');
+  assert.equal(evidence.projections.values.contextPressure.pressureTokens, 500);
+  assert.ok(evidence.retainedSkills instanceof Set);
+  assert.equal(evidence.retainedSkills.has(skillResultSeq), true, 'readRetainedSkills folds image/offload cleanly and retains skill node');
+
+  // When snapshot.error is set, readProjections rejects the stopped projection cleanly
+  const errorCtx = {
+    get(name) {
+      if (name === 'sessionProjections') {
+        return {
+          getProjections() {
+            return { asOfSeq: events.at(-1).seq, values: { contextPressure: { pressureTokens: 999 } }, meta: { contextPressure: { seq: 1, error: true } }, error: new Error('stopped') };
+          },
+        };
+      }
+      return undefined;
+    },
+  };
+  const degraded = await readRuntimeEvidence(errorCtx, { sessionId: 'skill-session', payload, data: dataHandle }, events, new AbortController().signal);
+  assert.equal(degraded.projections, null, 'stopped contextPressure snapshot is not returned');
 });

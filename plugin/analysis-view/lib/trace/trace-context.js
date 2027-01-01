@@ -236,7 +236,7 @@ async function importDshPackage(specifier) {
  * Skill 正文在模型可见历史里的存续区间,以及子代理支线。
  * Child sessions are read through the same Session query service as the main one.
  */
-export async function traceActors(events, payload, skillRecords, readEvents, { inheritedEventCount } = {}) {
+export async function traceActors(events, payload, skillRecords, readEvents, { inheritedEventCount, messageProjections } = {}) {
   const session = payload.sessions[0];
   const until = events.at(-1)?.time ?? Date.now();
   const requestSeqs = events.filter(e => e.type === "request/header").map(e => e.seq);
@@ -245,15 +245,25 @@ export async function traceActors(events, payload, skillRecords, readEvents, { i
     // 官方 surface 回放只在 Skill 层用到;拿不到安装目录时其余层照常工作。
     const loads = skillRecords.filter(e => e.kind === "skill-tool-load");
     if (loads.length) {
-      const [sessionMod, storeMod, surfaceMod] = await Promise.all([
+      const [sessionMod, storeMod, catalogMod] = await Promise.all([
         importDshPackage("@deepseek-ai/dsh-session"),
         importDshPackage("@deepseek-ai/dsh-session-store"),
-        importDshPackage("@deepseek-ai/dsh-session/surface"),
+        Array.isArray(messageProjections) && messageProjections.length
+          ? null
+          : importDshPackage("@deepseek-ai/dsh-session-format-catalog/message-projections"),
       ]);
-      const surfaceApi = surfaceMod?.SurfaceManager
-        ?? (typeof storeMod?.foldSurface === "function" && typeof sessionMod?.deriveEventMessage === "function"
-          ? { foldSurface: storeMod.foldSurface, deriveEventMessage: sessionMod.deriveEventMessage }
-          : undefined);
+      let projections = Array.isArray(messageProjections) && messageProjections.length
+        ? messageProjections
+        : Array.isArray(catalogMod?.currentSessionMessageProjections)
+          ? [...catalogMod.currentSessionMessageProjections]
+          : null;
+      if (!projections) {
+        const offloadMod = await importDshPackage("@deepseek-ai/dsh-compaction-image-offload/projection");
+        projections = offloadMod?.imageOffloadProjection ? [offloadMod.imageOffloadProjection] : [];
+      }
+      const surfaceApi = typeof storeMod?.foldSurface === "function" && typeof sessionMod?.deriveEventMessage === "function"
+        ? { foldSurface: storeMod.foldSurface, deriveEventMessage: sessionMod.deriveEventMessage, projections }
+        : undefined;
       skillAnalysis = surfaceApi ? replaySkillEvidence(events, loads, requestSeqs, surfaceApi) : null;
     } else {
       skillAnalysis = replaySkillEvidence(events, loads, requestSeqs, undefined);
@@ -263,13 +273,20 @@ export async function traceActors(events, payload, skillRecords, readEvents, { i
   }
 
   const ownCatalogs = (rows, floor) => {
-    const firstOwn = Number.isSafeInteger(floor) && floor >= 0 ? floor : (rows.findLast(e => e.type === "session/end-seed")?.seq ?? -1) + 1;
+    const firstOwn = Number.isSafeInteger(floor) && floor >= 0
+      ? floor
+      : (rows.findLast(e => e.type === "session/end-seed" && (e.data?.inherited === true || e.data?.mode === "fork"))?.seq ?? -1) + 1;
     return rows.filter(e => e.type === "subagent/catalog" && e.seq >= firstOwn
       && typeof e.data?.childId === "string" && /^[a-zA-Z0-9-]+$/.test(e.data.childId));
   };
+  const bySeq = new Map(events.filter(e => Number.isFinite(e.seq)).map(e => [e.seq, e]));
+  const SUBAGENT_LAUNCH_TOOLS = new Set(["subagent", "subagent_fork", "subagent_oar"]);
   const catalogs = ownCatalogs(events, inheritedEventCount);
   const launches = session.turns.flatMap(t => t.steps.flatMap(s =>
-    s.calls.filter(c => c.name === "subagent").map(c => ({ t, s, c }))));
+    s.calls.filter(c => SUBAGENT_LAUNCH_TOOLS.has(c.name)).map(c => ({
+      t, s, c,
+      meta: c.result?.meta ?? bySeq.get(c.resultSeq)?.data?.meta ?? null,
+    }))));
   const reads = new Map();
   const branchOf = async catalog => {
     const id = catalog.data?.childId;
@@ -293,7 +310,14 @@ export async function traceActors(events, payload, skillRecords, readEvents, { i
     const childContext = child ? traceContext(childEvents, { sessions: [child] }) : null;
     const childFacts = childContext?.callFacts || {}, childFiles = childContext?.fileOperations || [];
     const results = child ? collectToolResults(child, childFacts, childFiles) : [];
-    const launch = launches.find(({ c }) => c.result?.text?.includes(id));
+    const catalogName = typeof catalog.data?.name === "string" && catalog.data.name ? catalog.data.name : null;
+    const matchesName = ({ c, meta }) => catalogName != null && (
+      meta?.name === catalogName
+      || c.result?.text?.trim() === "started subagent " + catalogName
+    );
+    const launch = launches.find(row => matchesName(row) && row.c.seq <= catalog.seq && (row.c.resultSeq == null || catalog.seq <= row.c.resultSeq))
+      || launches.find(matchesName)
+      || launches.find(({ c }) => c.result?.text?.includes(id));
     // 没有匹配到委派调用时,按目录事件的时间落到最近的轮次,不能留一个定位不到的支线。
     const locate = time => {
       const turn = session.turns.find(t => time <= (t.end ?? Infinity)) || session.turns.at(-1);
@@ -328,7 +352,7 @@ export async function traceActors(events, payload, skillRecords, readEvents, { i
     };
   };
   // Limit disk/replay pressure, keep catalog order, and isolate each failure.
-  const agentBranches = new Array(catalogs.length);
+  const agentBranches = Array.from({ length: catalogs.length });
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(3, catalogs.length) }, async () => {
     while (next < catalogs.length) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inputToolMeasure, settleToolMeasure, diagnosticFrame, recordedDiagnostics, renderDiagnosticFrames, renderDiagnosticSummary, renderToolMeasure, toolFeedbackRuntime } from '../../lib/tool-feedback.mjs';
+import { inputToolMeasure, settleToolMeasure, diagnosticFrame, recordedDiagnostics, renderDiagnosticFrames, renderDiagnosticSummary, renderToolMeasure, toolFeedbackRuntime, parseApplyPatchInput } from '../../lib/tool-feedback.mjs';
 import { projectSession } from '../../plugin/analysis-view/lib/trace-build.js';
 import vm from 'node:vm';
 
@@ -10,6 +10,32 @@ test('line measures match official empty/trailing-newline and bounded replacemen
   const edit=inputToolMeasure('edit',{old_string:'same\nold\ntail',new_string:'same\nnew\nextra\ntail'});
   assert.equal(edit.added,2);assert.equal(edit.removed,1);
   assert.equal(inputToolMeasure('apply_patch',{patch:'*** Begin Patch'}),null,'No invented count for a different patch format');
+  const patchText=[
+    '*** Begin Patch',
+    '*** Add File: src/new.js',
+    '+export const x = 1;',
+    '+export const y = 2;',
+    '*** Update File: src/old.js',
+    '*** Move to: src/renamed.js',
+    '@@',
+    ' keep',
+    '-drop',
+    '+replace1',
+    '+replace2',
+    '*** Delete File: src/gone.js',
+    '*** End Patch',
+  ].join('\n');
+  const parsed=parseApplyPatchInput(patchText);
+  assert.equal(parsed.operations.length,3);
+  assert.equal(parsed.operations[1].moveTo,'src/renamed.js');
+  const patchMeasure=inputToolMeasure('apply_patch',{input:patchText});
+  assert.equal(patchMeasure.added,4);assert.equal(patchMeasure.removed,1);assert.equal(patchMeasure.basis,'patch-input');
+  assert.equal(inputToolMeasure('apply_patch',{input:'*** Begin Patch\n*** Delete File: a.txt\n*** End Patch'}),null,'Delete-only patch does not fabricate line counts');
+  assert.equal(inputToolMeasure('str_replace_editor',{command:'create',path:'a.py',file_text:'x=1\ny=2\n'}).added,2);
+  const sreReplace=inputToolMeasure('str_replace_editor',{command:'str_replace',path:'a.py',old_str:'x=1',new_str:'x=2\nz=3'});
+  assert.equal(sreReplace.added,2);assert.equal(sreReplace.removed,1);
+  assert.equal(inputToolMeasure('str_replace_editor',{command:'insert',path:'a.py',insert_line:1,new_str:'mid'}).added,1);
+  assert.equal(inputToolMeasure('str_replace_editor',{command:'view',path:'a.py'}),null);
   const huge=inputToolMeasure('edit',{old_string:'a\n'.repeat(401),new_string:'b\n'.repeat(403)});assert.equal(huge.approximate,true);
   const failed=settleToolMeasure('edit',edit,'denied','error');assert.match(renderToolMeasure(failed),/计划/);assert.doesNotMatch(renderToolMeasure(failed),/tt-measure-added/);
   assert.equal(settleToolMeasure('read',null,'a\nb\n','returned').lines,2);
@@ -58,6 +84,10 @@ test('PTC syntax, runtime and child-tool failures stay distinct, wrapper coordin
   assert.equal(recordedDiagnostics({name:'run_code',output:'code run failed (exception): ToolCallError: SyntaxError in child'})[0].kind,'ptc-tool');
   const [spoof]=recordedDiagnostics({name:'run_code',source,output:'code run failed (exception): Error: failed\nCaptured output:\n/work/ptc-program.js:2\nconst =\n      ^\n'});
   assert.equal(spoof.line,null,'Captured logs cannot supply a runtime error location');
+  const [repl]=recordedDiagnostics({name:'run_code',source,output:'code run failed (exception): SyntaxError: Unexpected token\n/work/.ptc-repl-3.js:2:7\nconst =\n      ^\n'});
+  assert.equal(repl.kind,'ptc-syntax');assert.equal(repl.line,2);assert.equal(repl.column,7);assert.ok(repl.lines.some(r=>r.error));
+  const [cuaRepl]=recordedDiagnostics({name:'cua_run_code',source,output:'code run failed (exception): SyntaxError: Unexpected token\nD:\\proj\\.ptc-repl-1.js:2\nconst =\n      ^\n'});
+  assert.equal(cuaRepl.kind,'ptc-syntax');assert.equal(cuaRepl.line,2);assert.ok(cuaRepl.lines.some(r=>r.error));
 });
 
 test('raw DSH events carry counts through PTC without counting its successful wrapper twice',()=>{

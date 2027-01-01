@@ -242,9 +242,23 @@ function readProjections(ctx, entry, cut) {
   const registry = ctx.get('sessionProjections');
   if (!registry) return null;
   const live = ctx.get('sessions')?.get?.(entry.sessionId);
-  if (live && typeof registry.snapshot === 'function') {
-    const snapshot = registry.snapshot(live, ['contextPressure']);
-    if (snapshot?.asOfSeq === cut) return { source: 'sessionProjections.snapshot', values: snapshot.values };
+  const keys = ['contextPressure'];
+  let snapshot = null;
+  let source = null;
+  if (typeof registry.getProjections === 'function') {
+    const subject = entry.data ?? live;
+    if (subject) {
+      snapshot = registry.getProjections(subject, keys);
+      source = 'sessionProjections.getProjections';
+    }
+  } else if (live && typeof registry.snapshot === 'function') {
+    snapshot = registry.snapshot(live, keys);
+    source = 'sessionProjections.snapshot';
+  }
+  if (snapshot?.asOfSeq === cut) {
+    const meta = snapshot.meta || {};
+    if (snapshot.error !== undefined || meta.contextPressure?.error) return null;
+    return { source, values: snapshot.values };
   }
   return null;
 }
@@ -269,15 +283,25 @@ async function importDshPackage(specifier) {
   return null;
 }
 
-async function readRetainedSkills(entry, events) {
+async function loadMessageProjections(ctx) {
+  const live = ctx?.get?.('sessions')?.messageProjections;
+  if (Array.isArray(live) && live.length) return live;
+  const catalog = await importDshPackage('@deepseek-ai/dsh-session-format-catalog/message-projections');
+  if (Array.isArray(catalog?.currentSessionMessageProjections)) return [...catalog.currentSessionMessageProjections];
+  const offload = await importDshPackage('@deepseek-ai/dsh-compaction-image-offload/projection');
+  return offload?.imageOffloadProjection ? [offload.imageOffloadProjection] : [];
+}
+
+async function readRetainedSkills(ctx, entry, events) {
   const loads = entry.payload.sessions[0].turns.some(turn => turn.steps.some(step =>
     step.calls.some(call => call.name === 'skill' && call.status === 'returned')));
   if (!loads) return new Set();
   if (!events.every((event, index) => event.seq === index)) return null;
-  const store = await importDshPackage('@deepseek-ai/dsh-session-store');
-  if (typeof store?.foldSurface === 'function') return new Set(store.foldSurface(events).nodes);
-  const surface = await importDshPackage('@deepseek-ai/dsh-session/surface');
-  if (typeof surface?.SurfaceManager === 'function') return new Set(new surface.SurfaceManager(events, 0).nodes);
+  const [store, projections] = await Promise.all([
+    importDshPackage('@deepseek-ai/dsh-session-store'),
+    loadMessageProjections(ctx),
+  ]);
+  if (typeof store?.foldSurface === 'function') return new Set(store.foldSurface(events, projections).nodes);
   return null;
 }
 
@@ -292,7 +316,7 @@ async function readSupplementalGoals(ctx, entry, cut, signal) {
 export async function readRuntimeEvidence(ctx, entry, events, signal) {
   const cut = entry.payload.sessions[0].lastSeq;
   const optional = async read => {
-    try { return await read(); } catch (error) { signal.throwIfAborted(); return null; }
+    try { return await read(); } catch { signal.throwIfAborted(); return null; }
   };
   const [official, checks, projections, requestContext, modelTiming, retainedSkills, goals] = await Promise.all([
     optional(async () => (await import('./shared/official-stats.mjs')).replayOfficialStats(events)),
@@ -304,7 +328,7 @@ export async function readRuntimeEvidence(ctx, entry, events, signal) {
     optional(() => readProjections(ctx, entry, cut)),
     optional(() => entry.requestContext ? entry.requestContext(events) : readRequestContext(events, signal, ctx.get?.('sessions')?.messageProjections)),
     optional(() => entry.modelTiming ? entry.modelTiming(events) : readRecordedModelTiming(events, signal)),
-    optional(() => readRetainedSkills(entry, events)),
+    optional(() => readRetainedSkills(ctx, entry, events)),
     optional(() => readSupplementalGoals(ctx, entry, cut, signal)),
   ]);
   signal.throwIfAborted();
