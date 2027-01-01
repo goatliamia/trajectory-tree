@@ -267,7 +267,7 @@ async function runOpen(parsed, io, options) {
   const resolved = await resolveSessionTarget(target, parsed, options);
 
   if (resolved.host === 'dsh') {
-    const hint = 'Open this session inside DSH Web (Trajectory Tree plugin) or inspect via the unified desktop app.';
+    const hint = 'Open this session inside DSH Web (Trajectory Tree plugin).';
     const payload = {
       ok: false,
       host: resolved.host,

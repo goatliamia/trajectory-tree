@@ -286,3 +286,43 @@ test('individual host discoverers handle missing directories without throwing', 
     assert.deepEqual(res.sessions, []);
   }
 });
+
+test('discoverDshSessions parses numeric createdAt ms and discoverCodexSessions scans past >32KB headers for title', async () => {
+  const root = makeTempWorkspace();
+  try {
+    const dshDir = join(root, 'dsh-num', 'proj', 'session-num-1');
+    mkdirSync(dshDir, { recursive: true });
+    writeFileSync(
+      join(dshDir, 'session.v4.jsonl'),
+      [
+        JSON.stringify({ type: 'session', version: 4, id: 'session-num-1', createdAt: 1798787203468, cwd: '/workspace/dsh-num', agentPreset: 'standard' }),
+        JSON.stringify({ type: 'request/header', seq: 0, data: { header: { system: 'x'.repeat(40_000) } } }),
+        JSON.stringify({ type: 'user/message', seq: 1, data: { content: [{ type: 'text', text: 'Inspect DSH 0.4 session' }] } }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    const dshRes = await discoverDshSessions({ dshSessionsDir: join(root, 'dsh-num') });
+    assert.equal(dshRes.sessions.length, 1);
+    assert.equal(dshRes.sessions[0].startedAt, 1798787203468);
+    assert.equal(dshRes.sessions[0].title, 'Inspect DSH 0.4 session');
+
+    const codexDir = join(root, 'codex-big', '2027', '01', '01');
+    mkdirSync(codexDir, { recursive: true });
+    writeFileSync(
+      join(codexDir, 'rollout-2027-01-01-big.jsonl'),
+      [
+        JSON.stringify({ type: 'session_meta', payload: { id: '33333333-4444-5555-6666-777777777777', cwd: '/workspace/codex-big', timestamp: '2027-01-01T00:00:00Z' } }),
+        JSON.stringify({ type: 'response_item', payload: { type: 'additional_tools', tools: 't'.repeat(50_000) } }),
+        JSON.stringify({ type: 'response_item', payload: { role: 'user', content: [{ type: 'input_text', text: '# AGENTS.md instructions for /workspace/codex-big' }] } }),
+        JSON.stringify({ type: 'response_item', payload: { role: 'user', content: [{ type: 'input_text', text: '<environment_context><cwd>/workspace/codex-big</cwd></environment_context>' }] } }),
+        JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: 'Audit Codex 0.154 rollout title' } }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    const codexRes = await discoverCodexSessions({ codexDir: join(root, 'codex-big') });
+    assert.equal(codexRes.sessions.length, 1);
+    assert.equal(codexRes.sessions[0].title, 'Audit Codex 0.154 rollout title');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

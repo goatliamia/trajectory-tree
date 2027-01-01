@@ -18,6 +18,7 @@ import {
 export const SUPPORTED_HOSTS = Object.freeze(['dsh', 'claude', 'codex', 'pi', 'antigravity']);
 
 const HEAD_BYTES = 32 * 1024;
+const TITLE_HEAD_BYTES = 256 * 1024;
 const ZSTD_HEAD_BYTES = 256 * 1024;
 const ZSTD_FALLBACK_MAX_BYTES = 2 * 1024 * 1024;
 const DSH_SESSION_FILE_RE = /^session(?:\.v(\d+))?\.jsonl(?:\.zstd)?$/i;
@@ -239,6 +240,8 @@ export async function discoverPiSessions(options = {}) {
   return { host: 'pi', root: piDir, exists: existsSync(piDir), sessions };
 }
 
+const CODEX_INJECTED_USER_RE = /^(?:# AGENTS\.md instructions\b|<(?:environment_context|INSTRUCTIONS|permissions instructions|collaboration_mode|skills_instructions|subagent_notification|turn_aborted)\b)/i;
+
 function parseCodexRolloutRows(rows) {
   const meta = rows.find(r => r?.type === 'session_meta' && r.payload?.id);
   if (!meta) return null;
@@ -248,9 +251,13 @@ function parseCodexRolloutRows(rows) {
       const candidate = compactTitle(row.payload.message);
       if (candidate) { title = candidate; break; }
     }
-    if (row?.type === 'response_item' && row.payload?.role === 'user') {
-      const candidate = compactTitle(extractTextContent(row.payload.content));
-      if (candidate) { title = candidate; break; }
+  }
+  if (!title) {
+    for (const row of rows) {
+      if (row?.type === 'response_item' && row.payload?.role === 'user') {
+        const candidate = compactTitle(extractTextContent(row.payload.content));
+        if (candidate && !CODEX_INJECTED_USER_RE.test(candidate)) { title = candidate; break; }
+      }
     }
   }
   return {
@@ -268,7 +275,7 @@ async function readCodexRolloutMeta(file, info, signal) {
       try {
         const compressed = await readFile(file, { signal });
         const raw = zstdDecompressSync(compressed, { maxOutputLength: 16 * 1024 * 1024 });
-        const rows = parseHeadJsonLines(raw.subarray(0, HEAD_BYTES).toString('utf8'), raw.length > HEAD_BYTES);
+        const rows = parseHeadJsonLines(raw.subarray(0, TITLE_HEAD_BYTES).toString('utf8'), raw.length > TITLE_HEAD_BYTES);
         const parsed = parseCodexRolloutRows(rows);
         if (parsed) return parsed;
       } catch { /* fall back to filename UUID below */ }
@@ -277,8 +284,12 @@ async function readCodexRolloutMeta(file, info, signal) {
     return idMatch ? { id: idMatch[1], cwd: null, provider: null, startedAt: null, title: '' } : null;
   }
   const head = await readHeadSlice(file, HEAD_BYTES, signal);
-  const rows = parseHeadJsonLines(head.buffer.toString('utf8'), head.truncated);
-  return parseCodexRolloutRows(rows);
+  let parsed = parseCodexRolloutRows(parseHeadJsonLines(head.buffer.toString('utf8'), head.truncated));
+  if (parsed && !parsed.title && head.truncated) {
+    const wider = await readHeadSlice(file, TITLE_HEAD_BYTES, signal);
+    parsed = parseCodexRolloutRows(parseHeadJsonLines(wider.buffer.toString('utf8'), wider.truncated)) || parsed;
+  }
+  return parsed;
 }
 
 export async function discoverCodexSessions(options = {}) {
@@ -353,7 +364,7 @@ export async function discoverCodexSessions(options = {}) {
 
 async function readDshHeaderRows(file, info, signal) {
   if (!/\.zstd$/i.test(file)) {
-    const head = await readHeadSlice(file, HEAD_BYTES, signal);
+    const head = await readHeadSlice(file, TITLE_HEAD_BYTES, signal);
     return parseHeadJsonLines(head.buffer.toString('utf8'), head.truncated);
   }
   if (!zstdDecompressSync) return [];
@@ -367,8 +378,8 @@ async function readDshHeaderRows(file, info, signal) {
   if (!scan.frames.length) return [];
   const first = scan.frames[0];
   const decompressed = zstdDecompressSync(sourceBuf.subarray(first.start, first.end), { maxOutputLength: 8 * 1024 * 1024 });
-  const text = decompressed.subarray(0, HEAD_BYTES).toString('utf8');
-  return parseHeadJsonLines(text, decompressed.length > HEAD_BYTES);
+  const text = decompressed.subarray(0, TITLE_HEAD_BYTES).toString('utf8');
+  return parseHeadJsonLines(text, decompressed.length > TITLE_HEAD_BYTES);
 }
 
 export async function discoverDshSessions(options = {}) {
@@ -408,7 +419,10 @@ export async function discoverDshSessions(options = {}) {
         title = compactTitle(extractTextContent(promptRow?.data?.content ?? promptRow?.data?.message?.content ?? promptRow?.data?.input));
       }
       const project = normalizeProjectPath(header?.cwd);
-      const startedAt = Date.parse(header?.createdAt ?? header?.timestamp ?? '') || null;
+      const rawStarted = header?.createdAt ?? header?.timestamp;
+      const startedAt = typeof rawStarted === 'number' && Number.isFinite(rawStarted) && rawStarted > 0
+        ? Math.round(rawStarted)
+        : (Date.parse(rawStarted ?? '') || null);
       return {
         host: 'dsh',
         id,
