@@ -64,7 +64,7 @@ export function syncAntigravity({ check = false } = {}) {
     .replace('../lib/tool-operation-model.mjs', './trace/models/tool-operation-model.mjs');
 
   const traceFontsSrc = read('plugin/analysis-view/lib/trace/fonts.mjs')
-    .replaceAll("'fonts/'", "'../../fonts/'")
+    .replaceAll("'./fonts/", "'../../fonts/")
     .replaceAll("'/analysis-view/trace/fonts/'", "'/fonts/'");
 
   const evalRuntimeFiles = [

@@ -4,11 +4,11 @@ export const geistFontFiles = ['Geist-Variable.woff2', 'GeistMono-Variable.woff2
 export const geistFontPath = '/fonts/';
 
 export function geistFontUrl(file) {
-  return 'data:font/woff2;base64,' + readFileSync(new URL('./fonts/' + file, import.meta.url)).toString('base64');
+  return 'data:font/woff2;base64,' + readFileSync(new URL('../../fonts/' + file, import.meta.url)).toString('base64');
 }
 
 export function geistLicenseNotice() {
-  const license = readFileSync(new URL('./fonts/LICENSE.txt', import.meta.url), 'utf8');
+  const license = readFileSync(new URL('../../fonts/LICENSE.txt', import.meta.url), 'utf8');
   return '<!-- Bundled Geist font license\n' + license.replaceAll('-->', '--&gt;') + '\n-->\n';
 }
 

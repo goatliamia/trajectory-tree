@@ -62,16 +62,5 @@ jobs:
           node scripts/verify-dsh-git-install.mjs --check
       - name: Run all native and portable test suites
         run: node scripts/run-tests.mjs
-      - name: Package codex, pi, and claude bundles and verify Eval rendering
-        shell: bash
-        run: |
-          for host in codex pi claude; do
-            node scripts/package-trajectory.mjs --host "$host"
-            node "dist/trajectory-tree-$host/scripts/trajectory-view.mjs" --help
-            node --input-type=module --eval '
-              import assert from "node:assert/strict";
-              const { renderEvalPage } = await import(`./dist/trajectory-tree-${process.argv[1]}/plugin/analysis-view/lib/eval/render.mjs`);
-              const html = renderEvalPage({}, { mode: "portable", diagnosis: { session: "synthetic" } });
-              assert.match(html, /id="eval-data"/);
-            ' "$host"
-          done
+      - name: Verify clean-room distribution packages for DSH, Antigravity, Codex, Claude, and Pi
+        run: npm run test:dist
