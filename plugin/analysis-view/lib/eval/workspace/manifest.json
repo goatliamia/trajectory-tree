@@ -7,15 +7,15 @@
     },
     {
       "path": "analyzers/context-overlap.mjs",
-      "sha256": "f43b02c1e5d2430a8d2fac12491a948c42d3fb33f2409f335987639a484bea19"
+      "sha256": "3e844aa293a35c4e5c72db03c5f4b4e380529824bbaf50a47eb69ebad5dd5d73"
     },
     {
       "path": "analyzers/diagnosis-workspace.mjs",
-      "sha256": "83324e907eb2bf9d0b66ac3519675c697435ab7151d88cc0f7ecf25b7e9ea13b"
+      "sha256": "ce4ac6c8686947b68a0f9c405bf1f9208490630ffadc75578feb2311c5443e9a"
     },
     {
       "path": "analyzers/dsh-current-preset.mjs",
-      "sha256": "8623a6eecab627dee3fbad03bfb9f024f2071f92db492aed26eac842037fd437"
+      "sha256": "8b0c6756cab07a127f7bb3b26efacddc8aa7ebf9774ee686a3e4baf271a48575"
     },
     {
       "path": "analyzers/dsh-management-config.mjs",
@@ -31,15 +31,15 @@
     },
     {
       "path": "analyzers/dsh-skill-catalog.mjs",
-      "sha256": "efe4871d55d2c2d54e9d17eca9383228580e0ea189fef9277fb4e6fa574d99c9"
+      "sha256": "4f2ef72b83dcef56bf47526af46f8e5f8dd95d9a0ad2117c67d722bed3b06912"
     },
     {
       "path": "analyzers/eval-insights.mjs",
-      "sha256": "ad4189b7f021c2e9ef25ce5173b0e2881ad3623f774b91311c651eca3530107c"
+      "sha256": "410f773ab016fdfa2367b3d5b4a0da7d25817b1c383aff3764d05968c94177ff"
     },
     {
       "path": "analyzers/preset-context.mjs",
-      "sha256": "c6b911a265254a5aa53a68eca1b0d1b531a494106104be49d44d58d6a72e5b8c"
+      "sha256": "2287eaa6b273a97bff139534d9557ea859c9d6de05ea92018551be63f125c789"
     },
     {
       "path": "analyzers/preset-current.mjs",
@@ -51,7 +51,7 @@
     },
     {
       "path": "analyzers/preset-source-inventory.mjs",
-      "sha256": "4c5ccf5fe5d22778490f9ff902d96efe4d97343af2c5c7592bf09a98a1f31f2f"
+      "sha256": "e408ef885c818168b4c8ad7c8cfd33f8ddcc26461ba512110993143d3c2a2ae6"
     },
     {
       "path": "analyzers/preset-statistics.mjs",
@@ -59,11 +59,11 @@
     },
     {
       "path": "analyzers/read-dsh-bundles.mjs",
-      "sha256": "3e0c5e256cea0829a9f7c74cc2601365bac8f61e953a1d2bee727e99edd1f3b1"
+      "sha256": "dbacc866e449dd7eec3359461c149ffdca9f67efca9c645c89ccb84394d86162"
     },
     {
       "path": "analyzers/skill-description-candidates.mjs",
-      "sha256": "9e58dd4c3f9b88982f4baf4cd47261a2a7d572189f678d54e8efb71a3ee9cf26"
+      "sha256": "33e8ff2d39be972686d727e9f4505fe9b339e877949ddcee8b3c7e12004c990e"
     },
     {
       "path": "analyzers/skill-overlap-demo.mjs",
@@ -95,7 +95,7 @@
     },
     {
       "path": "plugin/analysis-view/lib/eval/findings.mjs",
-      "sha256": "22fd1989d4b34debb618a7736816dd34a8c5a81a919cf50731ab03f2b4dcfd79"
+      "sha256": "9be60de8fced1f6c26f044e294421effe467b6eee22f6b00830406fe1feac07a"
     }
   ]
 }

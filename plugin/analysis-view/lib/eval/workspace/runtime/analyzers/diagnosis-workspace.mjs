@@ -54,9 +54,17 @@ export function diagnosisWorkspace(data,options={}){
   })}));
   const enrichedData={...data,sessions},mode=['review','repeated','wait','control','all'].includes(options.mode)?options.mode:'review';
   const unfiltered=diagnosisView(enrichedData,{...options,project:'all',mode});
-  const filteredData=range?{...enrichedData,sessions:sessions.map(session=>({...session,findingCalls:session.findingCalls.filter(row=>inRange(row.contextWindow,range))}))}:enrichedData;
+  const filteredSessions=range?sessions.map(session=>({...session,findingCalls:session.findingCalls.filter(row=>inRange(row.contextWindow,range))})):sessions;
+  const filteredData=range?{...enrichedData,sessions:filteredSessions}:enrichedData;
   const feedback=range?diagnosisView(filteredData,{...options,project:'all',mode}):unfiltered;
-  const waits=mode==='wait'?feedback:diagnosisView(filteredData,{...options,project:'all',mode:'wait'});
+  const waitCount=mode==='wait'?feedback.groups.reduce((sum,group)=>sum+group.count,0):(options.family??'all')!=='all'?0:filteredSessions.reduce((sum,session)=>{
+    const turns=new Set(session.turns.map(t=>t.no));
+    let count=0;
+    for(const row of session.findingCalls){
+      if(turns.has(row.turn)&&Number.isSafeInteger(row.seq)&&Number.isSafeInteger(row.turn)&&Number.isFinite(row.durationMs)&&row.durationMs>=30_000)count++;
+    }
+    return sum+count;
+  },0);
   const currentGroups=new Map(feedback.groups.map(group=>[groupKey(group),group]));
   const groups=unfiltered.groups.map(group=>{
     const current=currentGroups.get(groupKey(group)),entries=current?.entries??[];
@@ -74,53 +82,85 @@ export function diagnosisWorkspace(data,options={}){
   const focusSession=options.focusSession??'',selectedEntries=chosen?chosen.entries.filter(row=>!focusSession||row.session===focusSession):[];
   const focusKeys=chosen?new Set(chosen.allEntries.filter(row=>!focusSession||row.session===focusSession).map(key)):null;
   const feedbackKeys=focusKeys??new Set(groups.flatMap(group=>group.allEntries).map(key));
-  const highlighted=matchingTools.filter(row=>feedbackKeys.has(key(row)));
   const selectedFindings=chosen?selectedEntries:[...new Map(groups.filter(group=>group.kind!=='wait').flatMap(group=>group.entries).map(row=>[key(row),row])).values()];
-  const selectedRows=chosen?selectedEntries:matchingTools.filter(row=>inRange(row,range)).map(row=>{
+  const binAll=Array.from({length:20},()=>[]),binSelected=Array(20).fill(0),valid=[],inRangeTools=[];
+  const inRangeRequestKeys=new Set();
+  let missingCount=0,mismatchCount=0;
+  for(const row of matchingTools){
+    if(inRange(row,range)){
+      inRangeTools.push(row);
+      const rk=requestKey(row);
+      if(requestsByKey.has(rk))inRangeRequestKeys.add(rk);
+    }
+    if(validRatio(row)){
+      valid.push(row);
+      let idx=Math.min(19,Math.floor(row.ratio/5));
+      if(idx>0&&row.ratio<idx*5)idx--;
+      else if(idx<19&&row.ratio>=(idx+1)*5)idx++;
+      binAll[idx].push(row);
+      if(feedbackKeys.has(key(row)))binSelected[idx]++;
+    }else if(row.ratio==null)missingCount++;
+    else mismatchCount++;
+  }
+  const selectedRows=chosen?selectedEntries:inRangeTools.map(row=>{
     const original=entriesByKey.get(key(row));
     return {...row,...original,status:original?.status??status(row.status),durationMs:original?.durationMs??row.elapsed,contextWindow:windowInfo(row,'调用前记录'),requestRecord:requestRecord(row)};
   });
   const selectedSamples=metricSamples(selectedRows);
   selectedRows.sort((a,b)=>b.at-a.at||b.seq-a.seq);
   const bins=Array.from({length:20},(_,index)=>{
-    const from=index*5,to=from+5,interval={from,to},all=matchingTools.filter(row=>inRange(row,interval)),selected=highlighted.filter(row=>inRange(row,interval));
-    return {index,from,to,label:`${from}–${to}%`,count:all.length,selected:selected.length,...windowMeasure(metricSamples(all),metric)};
+    const from=index*5,to=from+5,all=binAll[index];
+    return {index,from,to,label:`${from}–${to}%`,count:all.length,selected:binSelected[index],...windowMeasure(metricSamples(all),metric)};
   });
   const baselineValue=String(options.baseline??'other'),baselineIndex=/^(?:[0-9]|1[0-9])$/.test(baselineValue)?Number(baselineValue):null;
-  const baselineKeys=baselineIndex==null?null:new Set(metricSamples(matchingTools.filter(row=>inRange(row,{from:baselineIndex*5,to:baselineIndex*5+5}))).map(key));
+  const baselineKeys=baselineIndex==null?null:new Set(metricSamples(binAll[baselineIndex]).map(key));
   const selectedKeys=new Set(selectedSamples.map(key)),pairs=new Map();
   for(const row of selectedSamples){const pair=JSON.stringify([subject==='tool'?row.tool:null,row.model]);if(!pairs.has(pair))pairs.set(pair,{tool:subject==='tool'?row.tool:null,model:row.model,rows:[]});pairs.get(pair).rows.push(row);}
-  const comparisons=[...pairs.values()].map(pair=>{
-    const control=Number.isFinite(pair.model)?baseSamples.filter(row=>row.model===pair.model&&(subject!=='tool'||row.tool===pair.tool)&&
-      (baselineIndex==null?!selectedKeys.has(key(row)):baselineKeys.has(key(row)))) : [];
+  const baseByPair=new Map();
+  for(const row of baseSamples){
+    if(!Number.isFinite(row.model))continue;
+    const pairKey=JSON.stringify([subject==='tool'?row.tool:null,row.model]);
+    let bucket=baseByPair.get(pairKey);
+    if(!bucket){bucket=[];baseByPair.set(pairKey,bucket);}
+    bucket.push(row);
+  }
+  const comparisons=[...pairs.entries()].map(([pairKey,pair])=>{
+    const candidates=Number.isFinite(pair.model)?(baseByPair.get(pairKey)??[]):[];
+    const control=candidates.filter(row=>baselineIndex==null?!selectedKeys.has(key(row)):baselineKeys.has(key(row)));
     const own=windowMeasure(pair.rows,metric),base=windowMeasure(control,metric);
     return {tool:pair.tool,model:pair.model,modelLabel:[data.models[pair.model]?.name,data.models[pair.model]?.provider].filter(Boolean).join(' · ')||'模型未记录',
       selected:own,baseline:base,delta:own.value!=null&&base.value!=null?own.value-base.value:null};
   }).sort((a,b)=>b.selected.n-a.selected.n);
   const representativeRows=representatives(selectedRows),sources=sourcesOf(selectedRows),pageSize=30,
     offset=Math.max(0,Math.min(Math.floor(Number(options.offset)||0),Math.max(0,Math.floor((selectedRows.length-1)/pageSize)*pageSize)));
-  const contextSelection={metric,metricLabel:definition.label+' '+definition.stat,subject,range,windowBasis:'调用前窗口',model,modelLabel:model==='all'?'全部模型':[data.models[Number(model)]?.name,data.models[Number(model)]?.provider].filter(Boolean).join(' · ')||'模型未记录',tool,records:selectedRows.length,samples:windowMeasure(selectedSamples,metric).n};
+  const selectedMetric=windowMeasure(selectedSamples,metric);
+  const contextSelection={metric,metricLabel:definition.label+' '+definition.stat,subject,range,windowBasis:'调用前窗口',model,modelLabel:model==='all'?'全部模型':[data.models[Number(model)]?.name,data.models[Number(model)]?.provider].filter(Boolean).join(' · ')||'模型未记录',tool,records:selectedRows.length,samples:selectedMetric.n};
   const selectionGroup=chosen?{...chosen,allEntries:undefined,entries:representativeRows,recordCount:selectedRows.length,count:selectedRows.length,
     turns:new Set(selectedRows.map(row=>JSON.stringify([row.session,row.turn]))).size,sessions:sources.length,
     fact:focusSession?`所选会话内 ${selectedRows.length} 条${chosen.kind==='wait'?'至少持续 30 秒的调用':'反馈'}`:chosen.fact,contextSelection}:
     {kind:'scope',label:range?`窗口 ${range.from}–${range.to}% 的记录`:'当前记录选区',count:selectedRows.length,recordCount:selectedRows.length,
       turns:new Set(selectedRows.map(row=>JSON.stringify([row.session,row.turn]))).size,sessions:sources.length,entries:representativeRows,
       fact:`当前选区包含 ${selectedRows.length} 条工具调用。`,contextSelection};
-  const valid=matchingTools.filter(validRatio),knownFindings=selectedFindings.filter(row=>validRatio(row.contextWindow));
+  const knownFindings=selectedFindings.filter(row=>validRatio(row.contextWindow));
+  const selectedWindowRatios=[];let selectedWindowMissing=0;
+  for(const row of selectedRows){
+    if(validRatio(row.contextWindow))selectedWindowRatios.push(row.contextWindow.ratio);
+    else if(row.contextWindow?.ratio==null)selectedWindowMissing++;
+  }
   return {view:'investigation',scope:{sessions:scope.sessions.length,turns:scope.turns,failures:scope.failures,latest:scope.latest,sources},mode,metric,subject,model,tool,range,
     columns:feedback.columns,family:feedback.family,families:feedback.families,
     matrix:{records:groups.reduce((sum,group)=>sum+group.count,0),totalRecords:groups.reduce((sum,group)=>sum+group.baseCount,0),groups:groups.filter(group=>group.count>0).length,totalGroups:groups.length},
     metrics:Object.entries(windowMetrics).map(([id,{read,...rest}])=>({id,...rest})),
     routes:[...new Set([...allTools,...allRequests].map(row=>row.model).filter(Number.isFinite))].map(index=>({index,...data.models[index]})),
     tools:[...new Set(allTools.map(row=>row.tool))].sort(),
-    summary:{...feedback.summary,calls:matchingTools.filter(row=>inRange(row,range)).length,requests:new Set(matchingTools.filter(row=>inRange(row,range)&&requestsByKey.has(requestKey(row))).map(requestKey)).size,waits:waits.groups.reduce((sum,group)=>sum+group.count,0),
-      clues:groups.length,measured:valid.length,missing:matchingTools.filter(row=>row.ratio==null).length,mismatch:matchingTools.filter(row=>row.ratio!=null&&!validRatio(row)).length,
+    summary:{...feedback.summary,calls:inRangeTools.length,requests:inRangeRequestKeys.size,waits:waitCount,
+      clues:groups.length,measured:valid.length,missing:missingCount,mismatch:mismatchCount,
       peak:quantile(valid.map(row=>row.ratio),1)},
     histogram:bins,baseline:baselineIndex==null?'other':String(baselineIndex),comparisons:comparisons.slice(0,16),comparisonCount:comparisons.length,
     groups:groups.slice(0,200).map(({allEntries,entries,...group})=>({...group,powerShell:allEntries.some(row=>row.powerShell),successful:entries.filter(row=>row.status==='returned').length})),groupCount:groups.filter(group=>group.count>0).length,baseGroupCount:groups.length,
     selection:{key:chosen?.key??'all',group:selectionGroup,total:selectedRows.length,offset,pageSize,
-      records:selectedRows.slice(offset,offset+pageSize),sources,metric:windowMeasure(selectedSamples,metric),
-      window:{measured:selectedRows.filter(row=>validRatio(row.contextWindow)).length,missing:selectedRows.filter(row=>row.contextWindow?.ratio==null).length,
-        min:quantile(selectedRows.filter(row=>validRatio(row.contextWindow)).map(row=>row.contextWindow.ratio),0),max:quantile(selectedRows.filter(row=>validRatio(row.contextWindow)).map(row=>row.contextWindow.ratio),1)},
+      records:selectedRows.slice(offset,offset+pageSize),sources,metric:selectedMetric,
+      window:{measured:selectedWindowRatios.length,missing:selectedWindowMissing,
+        min:quantile(selectedWindowRatios,0),max:quantile(selectedWindowRatios,1)},
       feedback:chosen?chosen.count:knownFindings.length}};
 }

@@ -50,7 +50,8 @@ export function contextTextItems(preset) {
 // Whitespace only: retain case, negation, operators, numbers and punctuation.
 // Positions map back to the unchanged source, including UTF-16/Unicode offsets.
 function normalize(text) {
-  const chars=[],starts=[],ends=[];let offset=0;
+  const chars=[],starts=[],ends=[],newlines=[];let offset=0;
+  for(let pos=text.indexOf('\n');pos!==-1;pos=text.indexOf('\n',pos+1))newlines.push(pos);
   for(const char of text){const end=offset+char.length;
     if(/\s/u.test(char)){
       if(chars.length&&chars.at(-1)!==' '){chars.push(' ');starts.push(offset);ends.push(end);}
@@ -58,25 +59,38 @@ function normalize(text) {
     }else{chars.push(char);starts.push(offset);ends.push(end);}offset=end;
   }
   if(chars.at(-1)===' '){chars.pop();starts.pop();ends.pop();}
-  return {chars,starts,ends};
+  return {chars,starts,ends,newlines,joined:null};
 }
 
 // Winnowing selects stable fingerprints of copied passages. Verify every seed
 // against the actual characters, then extend to the maximal shared span.
 function fingerprints(chars,k=24,window=12) {
-  if(chars.length<k)return [];
-  const hashes=[];let power=1,value=0;
+  const len=chars.length;
+  if(len<k)return [];
+  const codes=new Uint32Array(len);
+  for(let i=0;i<len;i++)codes[i]=chars[i].codePointAt(0);
+  const hashCount=len-k+1,hashes=new Uint32Array(hashCount);
+  let power=1,value=0;
   for(let i=1;i<k;i++)power=Math.imul(power,31)>>>0;
-  for(let i=0;i<chars.length;i++){
-    value=(Math.imul(value,31)+chars[i].codePointAt(0))>>>0;
-    if(i>=k)value=(value-Math.imul(chars[i-k].codePointAt(0),Math.imul(power,31)))>>>0;
-    if(i>=k-1)hashes.push(value);
+  const powerK=Math.imul(power,31)>>>0;
+  for(let i=0;i<len;i++){
+    value=(Math.imul(value,31)+codes[i])>>>0;
+    if(i>=k)value=(value-Math.imul(codes[i-k],powerK))>>>0;
+    if(i>=k-1)hashes[i-k+1]=value;
   }
-  const result=[];let last=-1;
-  for(let start=0;start<=Math.max(0,hashes.length-window);start++){
-    let selected=start;
-    for(let i=start;i<Math.min(hashes.length,start+window);i++)if(hashes[i]<=hashes[selected])selected=i;
-    if(selected!==last){result.push([hashes[selected],selected]);last=selected;}
+  // O(L) monotonic deque preserving exact rightmost-minimum tie-break (<=).
+  const w=Math.min(window,hashCount),deque=new Int32Array(hashCount),result=[];
+  let head=0,tail=0,last=-1;
+  for(let i=0;i<hashCount;i++){
+    const h=hashes[i];
+    while(tail>head&&hashes[deque[tail-1]]>=h)tail--;
+    deque[tail++]=i;
+    if(i>=w-1){
+      const start=i-w+1;
+      while(head<tail&&deque[head]<start)head++;
+      const selected=deque[head];
+      if(selected!==last){result.push([hashes[selected],selected]);last=selected;}
+    }
   }
   return result;
 }
@@ -87,9 +101,14 @@ function merge(ranges) {
   }return result;
 }
 const size=ranges=>merge(ranges).reduce((n,[a,b])=>n+b-a,0);
-function sourceRange(item,profile,start,end) {
+function lineAt(newlines,offset) {
+  let lo=0,hi=newlines.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(newlines[mid]<offset)lo=mid+1;else hi=mid;}
+  return lo+1;
+}
+function sourceRange(profile,start,end) {
   const from=profile.starts[start],to=profile.ends[end-1];
-  return {start:from,end:to,line:item.text.slice(0,from).split('\n').length,endLine:item.text.slice(0,to).split('\n').length};
+  return {start:from,end:to,line:lineAt(profile.newlines,from),endLine:lineAt(profile.newlines,to)};
 }
 function references(left,right){
   return Boolean(right.skillName&&(left.text.includes('`'+right.skillName+'`')||left.text.includes('/'+right.skillName+'/SKILL.md')));
@@ -126,7 +145,9 @@ export function compareContextItems(input,{minCharacters=64}={}) {
       let covered=-1;
       for(const [x,y]of positions.sort((a,b)=>a[0]-b[0])){
         if(x<covered)continue;
-        if(!a.chars.slice(x,x+24).every((char,i)=>char===b.chars[y+i]))continue;
+        let match=true;
+        for(let m=0;m<24;m++)if(a.chars[x+m]!==b.chars[y+m]){match=false;break;}
+        if(!match)continue;
         let startA=x,startB=y,endA=x+24,endB=y+24;
         while(startA>0&&startB>0&&a.chars[startA-1]===b.chars[startB-1]){startA--;startB--;}
         while(endA<a.chars.length&&endB<b.chars.length&&a.chars[endA]===b.chars[endB]){endA++;endB++;}
@@ -140,12 +161,12 @@ export function compareContextItems(input,{minCharacters=64}={}) {
     if(!unique.length)continue;
     const leftChars=size(unique.map(s=>s.a)),rightChars=size(unique.map(s=>s.b));
     for(const [id,ranges]of [[items[l].id,unique.map(s=>s.a)],[items[r].id,unique.map(s=>s.b)]])itemRanges.set(id,[...(itemRanges.get(id)||[]),...ranges]);
-    const same=a.chars.join('')===b.chars.join('');
+    const same=a.chars.length===b.chars.length&&((a.joined??=a.chars.join(''))===(b.joined??=b.chars.join('')));
     pairs.push({id:hash(items[l].id+':'+items[r].id),left:items[l].id,right:items[r].id,
       kind:same?'same':leftChars===a.chars.length||rightChars===b.chars.length?'contains':'fragments',
       characters:Math.min(leftChars,rightChars),leftCoverage:leftChars/a.chars.length,rightCoverage:rightChars/b.chars.length,
       reference:references(items[l],items[r])||references(items[r],items[l]),
-      matches:unique.map(s=>({characters:s.a[1]-s.a[0],left:sourceRange(items[l],a,...s.a),right:sourceRange(items[r],b,...s.b)}))});
+      matches:unique.map(s=>({characters:s.a[1]-s.a[0],left:sourceRange(a,...s.a),right:sourceRange(b,...s.b)}))});
   }
   for(const item of items)item.matchedCharacters=size(itemRanges.get(item.id)||[]);
   return {items,pairs:pairs.sort((a,b)=>b.characters-a.characters),
@@ -156,12 +177,28 @@ export function compareContextItems(input,{minCharacters=64}={}) {
       metrics:'Matched characters are interval unions per text field; no deletion or token-saving estimate.'}};
 }
 
+const OVERLAP_MEMO_MAX=32;
+const overlapMemo=new Map();
+
 export function contextOverlap(snapshot,presetId) {
   const preset=snapshot.presets.find(p=>p.id===presetId);if(!preset)throw Error('Unknown preset');
-  const result=compareContextItems(contextTextItems(preset));
-  return {...result,preset:preset.id,workspace:snapshot.workspace,capturedAt:snapshot.capturedAt,
+  const rawItems=contextTextItems(preset);
+  const memoKey=hash(JSON.stringify(rawItems.map(item=>[item.id,item.contentHash,item.origin,item.skillName??null,item.workspaceIds??null])));
+  let cached=overlapMemo.get(memoKey);
+  if(cached){
+    overlapMemo.delete(memoKey);overlapMemo.set(memoKey,cached);
+  }else{
+    const computed=compareContextItems(rawItems);
+    const statsById=new Map(computed.items.map(item=>[item.id,{characters:item.characters,matchedCharacters:item.matchedCharacters}]));
+    cached={pairs:computed.pairs,summary:computed.summary,method:computed.method,statsById};
+    overlapMemo.set(memoKey,cached);
+    while(overlapMemo.size>OVERLAP_MEMO_MAX)overlapMemo.delete(overlapMemo.keys().next().value);
+  }
+  const items=rawItems.map(item=>{const st=cached.statsById.get(item.id);return {...item,characters:st.characters,matchedCharacters:st.matchedCharacters};});
+  return {items,pairs:structuredClone(cached.pairs),summary:structuredClone(cached.summary),method:structuredClone(cached.method),
+    preset:preset.id,workspace:snapshot.workspace,capturedAt:snapshot.capturedAt,
     coverage:{basis:'current-configuration',runtimeObserved:false,
-      partial:result.items.filter(i=>i.evidence==='static-fragment').length,
+      partial:items.filter(i=>i.evidence==='static-fragment').length,
       omittedInstructions:(preset.instructions||[]).filter(i=>i.omitted||i.truncated).length,
       kinds:contextKinds}};
 }

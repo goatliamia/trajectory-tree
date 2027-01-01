@@ -38,7 +38,20 @@ export function diagnosisView(data,options={}){
     }
   }
   const columns=scope.sessions.slice().sort((a,b)=>a.turns[0].at-b.turns[0].at).map(s=>({id:s.id,title:s.title,project:data.projects[s.project]?.name??'',at:s.turns[0].at}));
-  for(const group of chosen)group.cells=columns.map((s,index)=>{const own=group.entries.filter(r=>r.session===s.id);return {column:index,session:s.id,count:own.length,paired:own.filter(r=>r.returned!=null).length,successful:own.filter(r=>r.status==='returned').length};});
+  for(const group of chosen){
+    const bySession=new Map();
+    for(const r of group.entries){
+      let bucket=bySession.get(r.session);
+      if(!bucket){bucket={count:0,paired:0,successful:0};bySession.set(r.session,bucket);}
+      bucket.count++;
+      if(r.returned!=null)bucket.paired++;
+      if(r.status==='returned')bucket.successful++;
+    }
+    group.cells=columns.map((s,index)=>{
+      const own=bySession.get(s.id);
+      return {column:index,session:s.id,count:own?.count??0,paired:own?.paired??0,successful:own?.successful??0};
+    });
+  }
   const errors=entries.filter(r=>r.status==='error'||r.command?.feedback),families=new Map();
   for(const r of errors){const id=r.certainty==='unknown'&&r.code!=='TOOL_OUTCOME_UNKNOWN'?7:failureCategoryIndex(r.code);if(!families.has(id))families.set(id,{id,label:data.categories?.[id]??'待识别反馈',count:0});families.get(id).count++;}
   return {view:'diagnosis',scope:{...scopeMeta(scope),sources:scope.sessions.map(s=>({session:s.id,cut:s.cut,turns:s.turns.map(t=>t.no)}))},mode,family,columns,families:[...families.values()].sort((a,b)=>b.count-a.count),groups:chosen,summary:{groups:groups.length,repeated:groups.filter(g=>g.kind!=='wait'&&g.repeated&&!g.observationOnly).length,guard:groups.filter(g=>g.focus==='guard').reduce((n,g)=>n+g.count,0),errors:result.observedErrors,commandFeedback:result.commandFeedback,feedback:errors.length,observations:groups.filter(g=>g.kind!=='wait'&&g.observationOnly).reduce((n,g)=>n+g.count,0),paired:errors.filter(r=>r.returned!=null).length,unclassified:result.unclassified.length,pending:result.pending.length},
@@ -48,10 +61,23 @@ function samples(scope,mode){
   const result=[];
   for(const s of scope.sessions){const turns=new Map(s.turns.map(t=>[t.no,t]));
     if(mode==='model'){for(const t of s.turns)for(const r of t.requests)result.push(record(s,t,{...r,ratio:r.input!=null&&r.window?.[0]>0?ratio(r.input,r.window[0]):null,capacity:r.window?.[0]??null}));}
-    else for(const [launch,request,turnNo,step,name,status,used,capacity,returned,category,model,elapsed] of s.occupancy.actions){
-      const t=turns.get(turnNo);if(!t)continue;
-      result.push(record(s,t,{seq:launch??returned,request,step,tool:s.occupancy.names[name],status,used,capacity,result:returned,category,model,elapsed,ratio:Number.isFinite(used)&&capacity>0?ratio(used,capacity):null,
-        measure:s.occupancy.measures?.[launch??returned]??null,error:status===1?t.errors.find(error=>error.failed===returned)??null:null}));
+    else {
+      const errorMaps=new Map();
+      const errorFor=(t,returned)=>{
+        if(!t.errors?.length)return null;
+        let map=errorMaps.get(t.no);
+        if(!map){
+          map=new Map();
+          for(const err of t.errors)if(!map.has(err.failed))map.set(err.failed,err);
+          errorMaps.set(t.no,map);
+        }
+        return map.get(returned)??null;
+      };
+      for(const [launch,request,turnNo,step,name,status,used,capacity,returned,category,model,elapsed] of s.occupancy.actions){
+        const t=turns.get(turnNo);if(!t)continue;
+        result.push(record(s,t,{seq:launch??returned,request,step,tool:s.occupancy.names[name],status,used,capacity,result:returned,category,model,elapsed,ratio:Number.isFinite(used)&&capacity>0?ratio(used,capacity):null,
+          measure:s.occupancy.measures?.[launch??returned]??null,error:status===1?errorFor(t,returned):null}));
+      }
     }
   }return result;
 }
@@ -72,18 +98,42 @@ function measure(items,key){
 export {samples as windowSamples,measure as windowMeasure};
 export function windowView(data,options={}){
   const scope=evalScope(data,options),mode=options.mode==='tool'?'tool':'model',all=samples(scope,mode),metric=windowMetrics[options.metric]?.mode===mode?options.metric:mode==='model'?'ttft':'errors';
-  const routes=[...new Set(all.map(r=>r.model))].map(index=>({index,...data.models[index],count:all.filter(r=>r.model===index).length})).sort((a,b)=>b.count-a.count);
+  const routeCounts=new Map(),toolSet=new Set();
+  for(const r of all){
+    routeCounts.set(r.model,(routeCounts.get(r.model)??0)+1);
+    if(r.tool)toolSet.add(r.tool);
+  }
+  const routes=[...routeCounts.entries()].map(([index,count])=>({index,...data.models[index],count})).sort((a,b)=>b.count-a.count);
   const model=options.model??'all',tool=options.tool??'all';
-  if(model!=='all'&&!routes.some(r=>r.index===Number(model))&&data.models[Number(model)])routes.push({index:Number(model),...data.models[Number(model)],count:0});
-  const filtered=all.filter(r=>(model==='all'||r.model===Number(model))&&(mode==='model'||tool==='all'||r.tool===tool));
-  const mismatch=filtered.filter(r=>r.ratio!=null&&(!Number.isFinite(r.ratio)||r.ratio<0||r.ratio>100));
-  const measurable=filtered.filter(r=>r.ratio!=null&&Number.isFinite(r.ratio)&&r.ratio>=0&&r.ratio<=100&&(mode==='model'||r.status!==2));
-  const bins=occupancyBands.map(([upper,label],index)=>{const lower=index?occupancyBands[index-1][0]:0,items=measurable.filter(r=>r.ratio>=lower&&(index===occupancyBands.length-1?r.ratio<=upper:r.ratio<upper));return {index,lower,upper,label,count:items.length,...measure(items,metric),items};});
+  if(model!=='all'&&!routeCounts.has(Number(model))&&data.models[Number(model)])routes.push({index:Number(model),...data.models[Number(model)],count:0});
+  if(tool!=='all')toolSet.add(tool);
+  const modelNum=model==='all'?null:Number(model);
+  const filtered=[],mismatch=[],measurable=[],ratios=[];
+  let missingCount=0,unknownCount=0;
+  const bandCount=occupancyBands.length;
+  const buckets=Array.from({length:bandCount},()=>[]);
+  for(const r of all){
+    if(modelNum!==null&&r.model!==modelNum)continue;
+    if(mode!=='model'&&tool!=='all'&&r.tool!==tool)continue;
+    filtered.push(r);
+    if(r.status===2)unknownCount++;
+    if(r.ratio==null){missingCount++;continue;}
+    if(!Number.isFinite(r.ratio)||r.ratio<0||r.ratio>100){mismatch.push(r);continue;}
+    if(mode==='model'||r.status!==2){
+      measurable.push(r);
+      ratios.push(r.ratio);
+      let idx=Math.min(bandCount-1,Math.floor(r.ratio/5));
+      if(idx>0&&r.ratio<idx*5)idx--;
+      else if(idx<bandCount-1&&r.ratio>=(idx+1)*5)idx++;
+      buckets[idx].push(r);
+    }
+  }
+  const bins=occupancyBands.map(([upper,label],index)=>{const lower=index?occupancyBands[index-1][0]:0,items=buckets[index];return {index,lower,upper,label,count:items.length,...measure(items,metric),items};});
   const histogram=bins.map(b=>({start:b.lower,end:b.upper,count:b.count}));
   const available=bins.filter(b=>b.count),band=available.some(b=>b.index===Number(options.band))?Number(options.band):available.at(-1)?.index??0,baseline=available.some(b=>b.index===Number(options.baseline))?Number(options.baseline):available[0]?.index??0;
   const chosen=bins[band],base=bins[baseline],metricDefinitions=Object.entries(windowMetrics).filter(([,m])=>m.mode===mode).map(([id,{read,...m}])=>({id,...m}));
-  return {view:'window',scope:scopeMeta(scope),mode,metric,metrics:metricDefinitions,model,tool,routes,tools:[...new Set([...all.map(r=>r.tool).filter(Boolean),...(tool==='all'?[]:[tool])])].sort(),band,baseline,
-    summary:{total:filtered.length,measured:measurable.length,missing:filtered.filter(r=>r.ratio==null).length,unknown:filtered.filter(r=>r.status===2).length,capacityMismatch:mismatch.length,peak:quantile(measurable.map(r=>r.ratio),1),median:quantile(measurable.map(r=>r.ratio),.5),largestBand:bins.reduce((best,bin)=>bin.count>best.count?bin:best,bins[0]).label},
+  return {view:'window',scope:scopeMeta(scope),mode,metric,metrics:metricDefinitions,model,tool,routes,tools:[...toolSet].sort(),band,baseline,
+    summary:{total:filtered.length,measured:measurable.length,missing:missingCount,unknown:unknownCount,capacityMismatch:mismatch.length,peak:quantile(ratios,1),median:quantile(ratios,.5),largestBand:bins.reduce((best,bin)=>bin.count>best.count?bin:best,bins[0]).label},
     histogram,mismatchRecords:mismatch.slice(0,100),
     bins:bins.map(({items,...bin})=>bin),selected:{...chosen,items:undefined,metrics:Object.fromEntries(metricDefinitions.map(m=>[m.id,measure(chosen.items,m.id)]))},
     comparison:{baseline:base.label,current:chosen.label,delta:chosen.value!=null&&base.value!=null?chosen.value-base.value:null},

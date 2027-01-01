@@ -1,20 +1,35 @@
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
+import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import {serialize} from 'node:v8';
 import { scanContributions } from './preset-source-inventory.mjs';
 import { configuredPresets, flattenConfiguredRows, configuredContribution } from './preset-current.mjs';
 import { contentHash } from './preset-context.mjs';
 import { summarizeCurrentPreset } from './preset-statistics.mjs';
-import { readDshBundles, sourceForModule } from './read-dsh-bundles.mjs';
+import { readDshBundles, sourceForModule, statFingerprint } from './read-dsh-bundles.mjs';
 import { buildSkillManagement } from './preset-skill-management.mjs';
 import { readConfiguredSkills } from './dsh-skill-catalog.mjs';
 
 // Source registrations depend on source bytes, configuration and module identity.
 // Keep their bounded, plain-data results across configuration checks, never ASTs.
+const CONTRIBUTION_MEMO_MAX_ENTRIES = 2048;
+const CONTRIBUTION_MEMO_MAX_BYTES = 16 * 1024 * 1024;
+const CONTRIBUTION_MEMO_MAX_ENTRY_BYTES = 4 * 1024 * 1024;
+const RACY_STAT_MS = 50;
+const SNAPSHOT_CACHE_MAX = 8;
+
 const contributionMemo=new Map();let contributionMemoBytes=0;
+const contributionStatMemo=new Map();
+const snapshotCache=new Map();
+let defaultAnchorCache;
+
+function resolveDefaultAnchor(){
+  return defaultAnchorCache ??= createRequire(import.meta.url).resolve('@deepseek-ai/dsh/package.json');
+}
+
 function contributionRows(text,module,parse,config){
   let key;try{key=contentHash(Buffer.concat([Buffer.from(text),serialize([module.file,module.package,module.version,config])]));}catch{}
   const cached=key&&contributionMemo.get(key);
@@ -22,27 +37,154 @@ function contributionRows(text,module,parse,config){
   const rows=scanContributions(text,module,parse,{config}).rows;
   if(key){
     const bytes=Buffer.byteLength(JSON.stringify(rows));
-    if(bytes<=4*1024*1024){
+    if(bytes<=CONTRIBUTION_MEMO_MAX_ENTRY_BYTES){
       contributionMemo.set(key,{bytes,rows:structuredClone(rows)});contributionMemoBytes+=bytes;
-      while(contributionMemo.size>128||contributionMemoBytes>4*1024*1024){const [old,value]=contributionMemo.entries().next().value;contributionMemo.delete(old);contributionMemoBytes-=value.bytes;}
+      while(contributionMemo.size>CONTRIBUTION_MEMO_MAX_ENTRIES||contributionMemoBytes>CONTRIBUTION_MEMO_MAX_BYTES){const [old,value]=contributionMemo.entries().next().value;contributionMemo.delete(old);contributionMemoBytes-=value.bytes;}
     }
   }
   return rows;
 }
 
+function contributionRowsForModule(module,parse,config,configHash){
+  let statKey=null;
+  try{
+    const st=statSync(module.file,{bigint:true});
+    const mtimeMs=Number(st.mtimeNs/1_000_000n);
+    if(Date.now()-mtimeMs>RACY_STAT_MS){
+      statKey=`${module.file}\0${st.ino}\0${st.size}\0${st.mtimeNs}\0${module.package}\0${module.version}\0${configHash}`;
+      const hit=contributionStatMemo.get(statKey);
+      if(hit){contributionStatMemo.delete(statKey);contributionStatMemo.set(statKey,hit);return structuredClone(hit.rows);}
+    }
+  }catch{}
+  const text=readFileSync(module.file,'utf8');
+  const rows=contributionRows(text,module,parse,config);
+  if(statKey){
+    contributionStatMemo.delete(statKey);
+    contributionStatMemo.set(statKey,{rows:structuredClone(rows)});
+    while(contributionStatMemo.size>CONTRIBUTION_MEMO_MAX_ENTRIES){
+      contributionStatMemo.delete(contributionStatMemo.keys().next().value);
+    }
+  }
+  return rows;
+}
+
+function addNodeModulesWatch(dir,watched){
+  watched.add(dir);
+  let entries;
+  try{entries=readdirSync(dir,{withFileTypes:true});}catch{return;}
+  for(const entry of entries){
+    if(entry.name.startsWith('@')&&(entry.isDirectory()||entry.isSymbolicLink()))watched.add(join(dir,entry.name));
+  }
+}
+
+function collectSnapshotWatchPaths({home,profileRoot,anchor,cwd,isGlobal,overlayPaths,data,extraDirs}){
+  const watched=new Set([
+    home,
+    profileRoot,
+    join(profileRoot,'package.json'),
+    join(profileRoot,'cordis.patch.yml'),
+    join(profileRoot,'compatibility.json'),
+    join(home,'cordis.patch.yml'),
+    join(home,'AGENTS.md'),
+    join(home,'CLAUDE.md'),
+    join(home,'skills'),
+    join(home,'.agents','skills'),
+    join(homedir(),'.agents','skills'),
+    anchor,
+  ]);
+  addNodeModulesWatch(join(profileRoot,'node_modules'),watched);
+  addNodeModulesWatch(join(dirname(anchor),'node_modules'),watched);
+  for(const file of overlayPaths)watched.add(resolve(file));
+  for(const file of data.coverage?.configFiles??[])watched.add(file);
+  if(!isGlobal&&cwd){
+    watched.add(join(cwd,'.dsh','skills'));
+    watched.add(join(cwd,'.agents','skills'));
+    let cur=cwd;
+    for(let depth=0;depth<16;depth++){
+      watched.add(cur);
+      watched.add(join(cur,'AGENTS.md'));
+      watched.add(join(cur,'CLAUDE.md'));
+      if(existsSync(join(cur,'.git')))break;
+      const parent=dirname(cur);
+      if(parent===cur)break;
+      cur=parent;
+    }
+  }
+  for(const dir of extraDirs){
+    watched.add(dir);
+    try{
+      for(const entry of readdirSync(dir,{withFileTypes:true})){
+        if(entry.isDirectory()||entry.isSymbolicLink())watched.add(join(dir,entry.name));
+      }
+    }catch{}
+  }
+  for(const preset of data.presets??[]){
+    for(const row of preset.modules??[]){
+      if(row.file){
+        watched.add(row.file);
+        const pkgFile=join(dirname(row.file),'package.json');
+        if(existsSync(pkgFile))watched.add(pkgFile);
+      }
+    }
+    for(const row of preset.instructions??[])if(row.path){watched.add(row.path);watched.add(dirname(row.path));}
+    for(const row of [...(preset.skills??[]),...(preset.disabledSkills??[])])if(row.path){
+      const skillDir=dirname(row.path);
+      watched.add(row.path);watched.add(skillDir);watched.add(dirname(skillDir));
+    }
+  }
+  return [...watched].sort();
+}
+
+function snapshotCacheKey({home,profileRoot,anchor,profile,configurationScope,cwd,overlayPaths}){
+  return JSON.stringify([home,profileRoot,anchor,profile,configurationScope,cwd??null,overlayPaths.map(p=>resolve(p))]);
+}
+
+export function __contributionMemoStats(){
+  return {entries:contributionMemo.size,bytes:contributionMemoBytes,statEntries:contributionStatMemo.size,maxEntries:CONTRIBUTION_MEMO_MAX_ENTRIES,maxBytes:CONTRIBUTION_MEMO_MAX_BYTES};
+}
+
 export async function collectCurrentPreset({cwd=process.cwd(),history=null,...options}={}) {
-  return (await createPresetCollector(options))(cwd,history);
+  const overlays=options.overlays??[],overlayPaths=options.overlayPaths??[];
+  const configurationScope=options.configurationScope??'workspace';
+  const isGlobal=configurationScope==='global';
+  const home=resolve(options.home??join(homedir(),'.dsh'));
+  const profileRoot=resolve(options.profileRoot??join(home,'profiles','web'));
+  const anchor=options.anchor??resolveDefaultAnchor();
+  const profile=options.profile??'web';
+  const effectiveCwd=isGlobal?undefined:resolve(cwd);
+  const canCache=overlays.length===0&&history==null;
+  const cacheKey=canCache?snapshotCacheKey({home,profileRoot,anchor,profile,configurationScope,cwd:effectiveCwd,overlayPaths}):null;
+  if(cacheKey){
+    const hit=snapshotCache.get(cacheKey);
+    if(hit&&statFingerprint(hit.watchedPaths,Date.now())===hit.fingerprint){
+      snapshotCache.delete(cacheKey);snapshotCache.set(cacheKey,hit);
+      const copy=structuredClone(hit.data);
+      copy.capturedAt=Date.now();
+      return copy;
+    }
+  }
+  const extraDirs=new Set();
+  const collect=await createPresetCollector({...options,home,profileRoot,anchor,overlays,overlayPaths,profile,configurationScope,extraDirs});
+  const data=await collect(effectiveCwd,history);
+  if(cacheKey){
+    const watchedPaths=collectSnapshotWatchPaths({home,profileRoot,anchor,cwd:effectiveCwd,isGlobal,overlayPaths,data,extraDirs});
+    const fingerprint=statFingerprint(watchedPaths,Date.now());
+    snapshotCache.delete(cacheKey);
+    snapshotCache.set(cacheKey,{watchedPaths,fingerprint,data:structuredClone(data)});
+    while(snapshotCache.size>SNAPSHOT_CACHE_MAX)snapshotCache.delete(snapshotCache.keys().next().value);
+  }
+  return data;
 }
 export async function collectCurrentWorkspaces({workspaces=[],...options}) {
   // "All workspaces" widens historical usage, not the initial configuration.
   // No project cwd means the native Skill provider skips project roots and can
   // resolve a user-global winner even when projects override that Skill name.
-  const collect=await createPresetCollector({...options,configurationScope:'global'});
-  return {...await collect(),workspaces};
+  const snapshot=await collectCurrentPreset({...options,configurationScope:'global'});
+  return {...snapshot,workspaces};
 }
-async function createPresetCollector({home=join(homedir(),'.dsh'),profileRoot=join(home,'profiles','web'),anchor,overlays=[],overlayPaths=[],profile='web',configurationScope='workspace'}={}) {
+async function createPresetCollector({home=join(homedir(),'.dsh'),profileRoot=join(home,'profiles','web'),anchor,overlays=[],overlayPaths=[],profile='web',configurationScope='workspace',extraDirs}={}){
 home=resolve(home);profileRoot=resolve(profileRoot);
-anchor ??= createRequire(import.meta.url).resolve('@deepseek-ai/dsh/package.json');
+anchor ??= resolveDefaultAnchor();
 const sdk=createRequire(anchor);
 const load=name=>import(pathToFileURL(sdk.resolve(name)).href);
 const [boot,instructions,filesystem,meter,toolSchema,pluginManager]=await Promise.all([load('@deepseek-ai/dsh-app-boot'),load('@deepseek-ai/dsh-agent-instructions'),load('@deepseek-ai/dsh-skill-filesystem'),load('@deepseek-ai/dsh-token-meter/estimate'),load('@deepseek-ai/dsh-tools'),load('@deepseek-ai/dsh-plugin-manager')]);
@@ -74,24 +216,29 @@ function resolveModule(specifier){
 }
 function registrations(row){
   const module=resolveModule(row.name);if(!module)return [];
-  const key=module.file+':'+contentHash(row.config??{});
-  if(!registryCache.has(key)){const text=readFileSync(module.file,'utf8');registryCache.set(key,{rows:contributionRows(text,module,parse,row.config??{})});}
+  const config=row.config??{},configHash=contentHash(config);
+  const key=module.file+':'+configHash;
+  if(!registryCache.has(key)){registryCache.set(key,{rows:contributionRowsForModule(module,parse,config,configHash)});}
   return registryCache.get(key).rows.filter(item=>configuredContribution(item,row)).map(item=>({...item,entry:row.id,scope:row.scope,status:row.status,provenance:sourceForModule(row.name,bundleInventory,row.presetEntryId)}));
 }
 const estimate=text=>meter.estimateContent([{type:'text',text}]);
 const statFile=file=>{const stat=statSync(file);return {modifiedAt:stat.mtimeMs,bytes:stat.size};};
 return async(cwd,history=null)=>{
 const isGlobal=configurationScope==='global';cwd=isGlobal?undefined:resolve(cwd);
-const presets=[];
+const presets=[],instructionRunCache=new Map(),skillDiscoveryCache=new Map();
+let lastYield=performance.now();
 for(const declaration of declarations.sort((a,b)=>(a.config.order??0)-(b.config.order??0))){
   const config=declaration.config,ownRows=flattenConfiguredRows(config.plugins??[],'preset',env).filter(row=>row.status!=='disabled').map(row=>({...row,presetEntryId:declaration.id})),rows=[...hostRows,...ownRows];
   const ownPackages=new Set(ownRows.map(row=>row.name));
   const effective=rows.filter(row=>row.scope==='preset'||!ownPackages.has(row.name));
   const collected=[];
   for(const row of effective){
-    // Background verification must let the native Web server flush cached pages
-    // and answer other requests between individual installed-source scans.
-    await new Promise(resolve=>setImmediate(resolve));
+    // Time-sliced background yield keeps the Web server responsive without
+    // incurring thousands of empty setImmediate round-trips.
+    if(performance.now()-lastYield>=16){
+      await new Promise(resolve=>setImmediate(resolve));
+      lastYield=performance.now();
+    }
     collected.push(...registrations(row));
   }
   const persona=ownRows.find(row=>row.name==='@deepseek-ai/dsh-persona')?.config??{};
@@ -105,19 +252,30 @@ for(const declaration of declarations.sort((a,b)=>(a.config.order??0)-(b.config.
     const configured=effective.find(row=>row.id===item.entry&&row.scope===item.scope);
     toolMap.set(item.name,{...item,description:typeof configured?.config?.description==='string'?configured.config.description:item.description});
   }
-  const currentInstructions=[],instructionRow=ownRows.find(row=>row.name==='@deepseek-ai/dsh-agent-instructions');let instructionText=null,instructionWarnings=[];
+  let currentInstructions=[],instructionText=null,instructionWarnings=[];
+  const instructionRow=ownRows.find(row=>row.name==='@deepseek-ai/dsh-agent-instructions');
   if(instructionRow){
     // Native discovery has fixed user-global candidates. Empty project candidate
     // lists keep their ordering and budgets without walking a fabricated project.
     const options={...instructionRow.config,cwd:cwd??home,dshHome:home,maxBytes:instructionRow.config?.maxBytes??65536,
       ...(isGlobal?{projectRoot:home,instructionFileCandidates:[],localInstructionFileCandidates:[]}:{})};
-    const discovered=await instructions.discoverBaselineInstructionFiles(options),rendered=await instructions.loadBaselineInstructions(options);
-    instructionText=rendered?.text??'';
-    for(const file of discovered){try{const body=readFileSync(file.absolutePath,'utf8'),truncated=rendered?.truncated.find(row=>row.displayPath===file.displayPath),omitted=rendered?.omitted.some(row=>row.displayPath===file.displayPath);
-      currentInstructions.push({name:basename(file.absolutePath),path:file.absolutePath,displayPath:file.displayPath,body,tokens:estimate(body),hash:contentHash(body),...statFile(file.absolutePath),scope:file.displayPath.startsWith('~/')?'个人指令':'项目指令',truncated:truncated??null,omitted:Boolean(omitted),package:'@deepseek-ai/dsh-agent-instructions'});
-    }catch(error){instructionWarnings.push({path:file.absolutePath,message:error.message});}}
+    if(typeof instructionRow.config?.agentsHome==='string')extraDirs?.add(instructionRow.config.agentsHome);
+    const optKey=JSON.stringify(options);
+    let instrResult=instructionRunCache.get(optKey);
+    if(!instrResult){
+      const discovered=await instructions.discoverBaselineInstructionFiles(options),rendered=await instructions.loadBaselineInstructions(options);
+      const list=[],warnings=[];
+      for(const file of discovered){try{const body=readFileSync(file.absolutePath,'utf8'),truncated=rendered?.truncated.find(row=>row.displayPath===file.displayPath),omitted=rendered?.omitted.some(row=>row.displayPath===file.displayPath);
+        list.push({name:basename(file.absolutePath),path:file.absolutePath,displayPath:file.displayPath,body,tokens:estimate(body),hash:contentHash(body),...statFile(file.absolutePath),scope:file.displayPath.startsWith('~/')?'个人指令':'项目指令',truncated:truncated??null,omitted:Boolean(omitted),package:'@deepseek-ai/dsh-agent-instructions'});
+      }catch(error){warnings.push({path:file.absolutePath,message:error.message});}}
+      instrResult={currentInstructions:list,instructionText:rendered?.text??'',instructionWarnings:warnings};
+      instructionRunCache.set(optKey,instrResult);
+    }
+    currentInstructions=structuredClone(instrResult.currentInstructions);
+    instructionText=instrResult.instructionText;
+    instructionWarnings=[...instrResult.instructionWarnings];
   }
-  const {skills,disabledSkills,skillIssues,skillsEnabled}=await readConfiguredSkills(effective,ownRows,{filesystem,sdk,profileRequire,home,cwd,estimate});
+  const {skills,disabledSkills,skillIssues,skillsEnabled}=await readConfiguredSkills(effective,ownRows,{filesystem,sdk,profileRequire,home,cwd,estimate,discoveryCache:skillDiscoveryCache,watchedDirs:extraDirs});
   const system=[];
   if(typeof persona.prefix==='string'&&persona.prefix)system.push({name:persona.complete?'完整系统提示':'预设身份前缀',body:persona.prefix,package:'@deepseek-ai/dsh-persona',kind:'persona',scope:'preset',tokens:estimate(persona.prefix),template:persona.prefix.includes('{{'),provenance:sourceForModule('@deepseek-ai/dsh-agent-preset',bundleInventory)});
   if(!persona.complete){

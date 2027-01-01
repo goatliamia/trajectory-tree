@@ -136,9 +136,16 @@ export function summarizeFindings(entries) {
     lookup: ['LOOKUP_NO_MATCH','LOOKUP_COMMAND'],
     validation: ['COMMAND_TEST_FAILED'],
   };
-  const policyFor = code => Object.entries(policies).find(([, codes]) => codes.includes(code))?.[0] ?? 'implementation';
+  const policyMap = new Map();
+  for (const [focus, codes] of Object.entries(policies)) {
+    for (const code of codes) if (!policyMap.has(code)) policyMap.set(code, focus);
+  }
+  const policyFor = code => policyMap.get(code) ?? 'implementation';
   const groups = new Map(), unclassified = [], pending = [];
+  let observedErrors = 0, commandFeedback = 0;
   for (const row of entries) {
+    if (row.status === 'error') observedErrors++;
+    else if (row.command?.feedback) commandFeedback++;
     if (!Number.isSafeInteger(row.seq) || !Number.isSafeInteger(row.turn)) continue;
     const session = row.source?.session ?? row.session ?? '';
     const add = (kind, code, focus) => {
@@ -167,8 +174,7 @@ export function summarizeFindings(entries) {
       observationOnly: ['control','lookup'].includes(group.focus),
       method: group.kind === 'wait' ? 'latency' : 'disposition' };
   }).sort((a,b) => Number(b.repeated)-Number(a.repeated) || (a.kind==='error'?0:1)-(b.kind==='error'?0:1) || b.count-a.count || a.key.localeCompare(b.key));
-  return { groups: result, unclassified, pending, observedErrors: entries.filter(row => row.status === 'error').length,
-    commandFeedback: entries.filter(row => row.status !== 'error' && row.command?.feedback).length };
+  return { groups: result, unclassified, pending, observedErrors, commandFeedback };
 }
 
 export const findingsRuntime = () => '(()=>{const diagnosticSignals='+diagnosticSignals.toString()+';globalThis.__trajectorySummarizeFindings = ' + summarizeFindings.toString() + ';})();';

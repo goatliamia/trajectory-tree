@@ -58,9 +58,9 @@ function profile(skill) {
   const canonical=tokens.map(word=>actionByWord.get(word)?'@'+actionByWord.get(word):word);
   return {tokens,positive,negative,frames,phases,features:features(canonical)};
 }
-function referenced(from,to){
+function referencedBody(body,name){
   // A named link is evidence of a dependency, not evidence of duplication.
-  const body=String(from.body??''),name=to.name;
+  if(!body)return false;
   return body.includes('`'+name+'`')||body.includes('/'+name+'/SKILL.md')||body.includes('['+name+'](');
 }
 function anchors(a,b,sharedActions) {
@@ -84,28 +84,39 @@ function excerpt(description,anchor){
 }
 
 export function analyzeSkillDescriptions(skills) {
-  const profiles=skills.map(profile),frequency=new Map();
+  const profiles=skills.map(profile),frequency=new Map(),bodies=skills.map(skill=>String(skill.body??''));
   for(const row of profiles)for(const word of row.features)frequency.set(word,(frequency.get(word)??0)+1);
-  const weight=word=>1+Math.log((skills.length+1)/((frequency.get(word)??0)+1));
-  const mass=set=>[...set].reduce((sum,word)=>sum+weight(word)**2,0);
+  const weightSq=new Map(),skillCount=skills.length+1;
+  for(const [word,count]of frequency){const w=1+Math.log(skillCount/(count+1));weightSq.set(word,w*w);}
+  for(const row of profiles){
+    let total=0;for(const word of row.features)total+=weightSq.get(word)??0;
+    row.mass=total;
+    row.tokensJoined=row.tokens.join(' ');
+  }
   const pairs=[],excluded={official:0,reference:0,phase:0,weak:0};let compared=0;
   for(let i=0;i<skills.length;i++)for(let j=i+1;j<skills.length;j++){
     const left=skills[i],right=skills[j],a=profiles[i],b=profiles[j];
     if(left.provenance?.origin==='official'&&right.provenance?.origin==='official'){excluded.official++;continue;}
     compared++;
-    if(referenced(left,right)||referenced(right,left)){excluded.reference++;continue;}
-    const shared=[...a.features].filter(word=>b.features.has(word));
-    const cosine=mass(shared)/Math.sqrt(mass(a.features)*mass(b.features)||1);
-    const coverage=Math.min(shared.length/(a.features.size||1),shared.length/(b.features.size||1));
+    if(referencedBody(bodies[i],right.name)||referencedBody(bodies[j],left.name)){excluded.reference++;continue;}
+    if(a.phases.length&&b.phases.length&&a.phases.some(x=>b.phases.some(y=>x.object===y.object&&x.phase!==y.phase))){excluded.phase++;continue;}
+    let sharedCount=0,sharedMass=0;
+    for(const word of a.features){
+      if(b.features.has(word)){sharedCount++;sharedMass+=weightSq.get(word)??0;}
+    }
+    const cosine=sharedMass/Math.sqrt(a.mass*b.mass||1);
+    const coverage=Math.min(sharedCount/(a.features.size||1),sharedCount/(b.features.size||1));
     // Broad words cannot open a candidate. Phrase evidence ties the task to an
     // object; normalization handles morphology and PR/pull-request spelling.
+    const exact=a.tokens.length>=5&&a.tokensJoined===b.tokensJoined;
     const aligned=[...a.positive].filter(key=>b.positive.has(key));
     const conflicts=[...new Set([...a.negative].filter(key=>b.positive.has(key)).concat([...b.negative].filter(key=>a.positive.has(key))))];
+    const canConflict=conflicts.length>0&&cosine>=.4&&coverage>=.3;
+    const canClose=aligned.length>0&&cosine>=.56&&coverage>=.4;
+    if(!exact&&!canConflict&&!canClose){excluded.weak++;continue;}
     const objects=anchors(a,b,new Set([...aligned,...conflicts]));
-    if(a.phases.some(x=>b.phases.some(y=>x.object===y.object&&x.phase!==y.phase))){excluded.phase++;continue;}
-    const exact=a.tokens.length>=5&&a.tokens.join(' ')===b.tokens.join(' ');
-    const conflict=objects.length&&conflicts.length&&cosine>=.4&&coverage>=.3;
-    const close=objects.length&&aligned.length&&cosine>=.56&&coverage>=.4;
+    const conflict=objects.length&&canConflict;
+    const close=objects.length&&canClose;
     if(!exact&&!conflict&&!close){excluded.weak++;continue;}
     const kind=conflict?'constraint-conflict':exact?'near-copy':'task-candidate';
     pairs.push({left:left.name,right:right.name,kind,score:cosine,coverage,

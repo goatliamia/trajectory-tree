@@ -28,8 +28,18 @@ function literalStrings(node) {
   return [...new Set(values)];
 }
 
+const CONTRIBUTION_SYNTAX_RE = /\bsystemPrompt\s*\.\s*(?:section|context)\b|\btools\s*\.\s*register\b|\bdefineTool\b|\bPtcToolRegistry\b|(?:['"]source['"]\s*\]?\s*:|\bsource\s*[:},])/;
+const SYSTEM_PROMPT_SELF_RE = /\bthis\s*\.\s*(?:section|context)\b/;
+
+export function hasContributionSyntax(code, packageName = '') {
+  if (typeof code !== 'string' || !code) return false;
+  if (CONTRIBUTION_SYNTAX_RE.test(code)) return true;
+  return packageName === '@deepseek-ai/dsh-system-prompt' && SYSTEM_PROMPT_SELF_RE.test(code);
+}
+
 // Read source syntax only. Do not activate plugins or evaluate their providers.
 export function scanContributions(code, metadata, parse, options = {}) {
+  if (!hasContributionSyntax(code, metadata?.package)) return { rows: [], parsed: true };
   let ast; try { ast = parse(code, { ecmaVersion:'latest', sourceType:'module', locations:true }); } catch { return { rows: [], parsed:false }; }
   const constants = new Map(),parents=new WeakMap();
   visit(ast,(node,parent)=>{
@@ -133,7 +143,7 @@ export function buildSourceInventory({ dshRoot, profileRoot }) {
     try{root=realpathSync(entry);if(seen.has(root))continue;seen.add(root);manifest=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));}catch{continue;}
     const candidates=[manifest.main,'lib/index.js','index.js'].filter(Boolean).map(file=>join(root,file));
     const file=candidates.find(existsSync);if(!file)continue;
-    const code=readFileSync(file,'utf8');if(!/systemPrompt\.(?:section|context)|tools\.register|defineTool\s*\(|PtcToolRegistry|source\s*:/.test(code))continue;
+    const code=readFileSync(file,'utf8');if(!hasContributionSyntax(code,manifest.name))continue;
     const meta={package:manifest.name,version:manifest.version,file,relativeFile:relative(root,file)};
     const found=scanContributions(code,meta,parse);
     if(!found.parsed)failures.push({package:manifest.name,reason:'Source syntax not supported'});

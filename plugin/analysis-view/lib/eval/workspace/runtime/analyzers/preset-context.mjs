@@ -34,8 +34,40 @@ export function recordedPreset(header, events, through = Infinity) {
   return preset ?? 'unrecorded';
 }
 
+const TOOL_HASH_CACHE_MAX = 2048;
+const toolSchemaHashCache = new Map();
+
+function deepEqualJson(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!deepEqualJson(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i] || !deepEqualJson(a[ka[i]], b[kb[i]])) return false;
+  }
+  return true;
+}
+
+function cachedToolHash(item) {
+  const json = JSON.stringify(item);
+  let h = toolSchemaHashCache.get(json);
+  if (h !== undefined) return h;
+  h = contentHash(json);
+  toolSchemaHashCache.set(json, h);
+  if (toolSchemaHashCache.size > TOOL_HASH_CACHE_MAX) {
+    toolSchemaHashCache.delete(toolSchemaHashCache.keys().next().value);
+  }
+  return h;
+}
+
 export function projectPresetContext(header, events, { deriveEventMessage, foldSurface, estimateMessage, estimateContent, estimateToolsTokens, projections }, {summaryOnly=false,inheritedEventCount}={}) {
-  const bySeq = new Map(events.map(event => [event.seq, event]));
+  const bySeq = summaryOnly ? null : new Map(events.map(event => [event.seq, event]));
   const first = events.find(event => event.type === 'assistant/message' && !replacement(event));
   if (!first) return null;
   const inheritedSeed = events.findLast(event => event.type === 'session/end-seed' && event.data?.inherited === true);
@@ -57,7 +89,7 @@ export function projectPresetContext(header, events, { deriveEventMessage, foldS
     if(!summaryOnly)evidence.set(event.seq, { session: header.id, seq: event.seq, type: event.type, time: event.time, value });
     return event.seq;
   };
-  let activeTools = [], title = '', requestCount = 0, turn = null;
+  let activeTools = [], prevTools = null, prevToolHashes = null, title = '', requestCount = 0, turn = null;
   const compactions = [];
   for (const event of events) {
     const d = event.data ?? {};
@@ -65,10 +97,19 @@ export function projectPresetContext(header, events, { deriveEventMessage, foldS
     if (event.type === 'turn/start') turn = d.turn;
     if (event.type === 'request/header') {
       activeTools = (d.header?.tools ?? []).filter(item => typeof item.name === 'string');
-      for (const item of activeTools) {
-        const row = tool(item.name); row.versions.add(contentHash(item)); row.seq ??= event.seq;
+      const nextHashes = Array.from({ length: activeTools.length });
+      for (let i = 0; i < activeTools.length; i++) {
+        const item = activeTools[i];
+        const prev = prevTools && i < prevTools.length ? prevTools[i] : null;
+        const h = prev && prev.name === item.name && deepEqualJson(prev, item)
+          ? prevToolHashes[i]
+          : cachedToolHash(item);
+        nextHashes[i] = h;
+        const row = tool(item.name); row.versions.add(h); row.seq ??= event.seq;
         row.description ??= item.description ?? '';
       }
+      prevTools = activeTools;
+      prevToolHashes = nextHashes;
     }
     if (event.type === 'assistant/message' && !replacement(event) && event.seq > seedEnd) {
       requestCount++;
@@ -102,23 +143,23 @@ export function projectPresetContext(header, events, { deriveEventMessage, foldS
         if (typeof name === 'string') { const row = skill(name);
           const base=textContent(message).match(/Base directory for this skill:\s*([^\r\n]+)/)?.[1];if(base)row.path??=base.replace(/[\\/]$/,'')+'/SKILL.md';
           loadSkill(row,event,'skill',row.path);
-          keep(event,{name,text:textContent(message)}); }
+          if(!summaryOnly)keep(event,{name,text:textContent(message)}); }
       }
       if (['read','read_file'].includes(call?.data.name) && !message?.isError && !d.error) {
         const args=parseArgs(call.data.arguments), path=String(args.file_path??args.path??'').replaceAll('\\','/');
         const name=path.match(/\/([^/]+)\/SKILL\.md$/i)?.[1];
-        if(name&&skills.has(name)){const row=skill(name);loadSkill(row,event,'read',path);row.path??=path;keep(event,{name,path,text:textContent(message)});}
+        if(name&&skills.has(name)){const row=skill(name);loadSkill(row,event,'read',path);row.path??=path;if(!summaryOnly)keep(event,{name,path,text:textContent(message)});}
       }
     }
     if (event.type === 'tool/ptc-dispatch' && d.name === 'skill' && event.seq > seedEnd && !d.error && d.isError !== true) {
       const args = parseArgs(d.arguments), name = args.name ?? args.skill;
       if (typeof name === 'string' && (d.result != null || d.content != null)) { const row = skill(name);
         const text=textContent({content:d.content??d.result?.content??[]}),base=text.match(/Base directory for this skill:\s*([^\r\n]+)/)?.[1];
-        if(base)row.path??=base.replace(/[\\/]$/,'')+'/SKILL.md';loadSkill(row,event,'skill',row.path);keep(event,{name,text}); }
+        if(base)row.path??=base.replace(/[\\/]$/,'')+'/SKILL.md';loadSkill(row,event,'skill',row.path);if(!summaryOnly)keep(event,{name,text}); }
     }
     if(event.type==='tool/ptc-dispatch'&&['read','read_file'].includes(d.name)&&event.seq>seedEnd&&!d.error&&d.isError!==true){
       const args=parseArgs(d.arguments),path=String(args.file_path??args.path??'').replaceAll('\\','/'),name=path.match(/\/([^/]+)\/SKILL\.md$/i)?.[1];
-      if(name&&skills.has(name)&&(d.result!=null||d.content!=null)){const row=skill(name);loadSkill(row,event,'read',path);row.path??=path;keep(event,{name,path,text:textContent({content:d.content??d.result?.content??[]})});}
+      if(name&&skills.has(name)&&(d.result!=null||d.content!=null)){const row=skill(name);loadSkill(row,event,'read',path);row.path??=path;if(!summaryOnly)keep(event,{name,path,text:textContent({content:d.content??d.result?.content??[]})});}
     }
     if (!summaryOnly && event.type === 'compaction/summary' && event.seq > seedEnd) {
       const start = events.findLast(row => row.seq < event.seq && row.type === 'compaction/start' && row.data.compactionId === d.compactionId);
@@ -180,11 +221,13 @@ export function projectPresetContext(header, events, { deriveEventMessage, foldS
     } catch (error) { initial.reason = error.message; }
   }
   // Keep short call evidence for the source-to-use drilldown without copying complete results.
-  for (const row of tools.values()) if (row.firstCall != null) {
-    const event = bySeq.get(row.firstCall); keep(event, { name: row.name, arguments: parseArgs(event.data.arguments) });
+  if (!summaryOnly) {
+    for (const row of tools.values()) if (row.firstCall != null) {
+      const event = bySeq.get(row.firstCall); keep(event, { name: row.name, arguments: parseArgs(event.data.arguments) });
+    }
+    for(const row of tools.values())if(row.seq!=null&&!evidence.has(row.seq)){const event=bySeq.get(row.seq);keep(event,{tools:event.data.header?.tools??[]});}
+    for(const row of skills.values())for(const seq of [row.seq,row.loadSeq])if(seq!=null&&!evidence.has(seq)){const event=bySeq.get(seq),message=deriveEventMessage(event);keep(event,{source:message?.source,text:textContent(message)});}
   }
-  for(const row of tools.values())if(row.seq!=null&&!evidence.has(row.seq)){const event=bySeq.get(row.seq);keep(event,{tools:event.data.header?.tools??[]});}
-  for(const row of skills.values())for(const seq of [row.seq,row.loadSeq])if(seq!=null&&!evidence.has(seq)){const event=bySeq.get(seq),message=deriveEventMessage(event);keep(event,{source:message?.source,text:textContent(message)});}
   return { session: { id: header.id, preset: recordedPreset(header, events, first.seq), createdAt: header.createdAt,
     lastAt: events.at(-1)?.time, cut: events.at(-1)?.seq, title: title || header.id, seeded: Boolean(header.isSeeded),
     requests: requestCount, calls: [...tools.values()].reduce((n,row) => n+row.calls,0), initial,

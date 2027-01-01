@@ -53,15 +53,20 @@ function parseArgs(value) {
   try { return JSON.parse(value) ?? {}; } catch { return {}; }
 }
 
-function observe(call, bySeq, cwd) {
+function observe(call, stepNumber, bySeq, cwd) {
   const args = parseArgs(bySeq.get(call.seq)?.data?.arguments);
   const start = invocation(call), end = call.resultSeq;
   const op = fileTools.has(call.name) ? describeOperation(call, args, call.result?.text ?? '',
     bySeq.get(end)?.data?.meta, cwd) : null;
   const files = call.status === 'returned' && recorded(end) ? (op?.files ?? [])
-    .filter(file => file.path).map(file => ({ path: fileId(file.path), access: file.access, start, end, seq: call.seq, step: call.step })) : [];
-  return { ...call, launch: start, lookup: lookupTools.has(call.name) || op?.family === 'read',
-    files, check: recorded(end) && shells.has(call.name) && check.test(args.command ?? args.cmd ?? '') };
+    .filter(file => file.path).map(file => ({ path: fileId(file.path), access: file.access, start, end, seq: call.seq, step: stepNumber })) : [];
+  return {
+    call, step: stepNumber, seq: call.seq, name: call.name, status: call.status,
+    inner: call.inner, rootSeq: call.rootSeq, startSeq: call.startSeq, resultSeq: end,
+    start: call.start, end: call.end, target: call.target, measure: call.measure,
+    launch: start, lookup: lookupTools.has(call.name) || op?.family === 'read',
+    files, check: recorded(end) && shells.has(call.name) && check.test(args.command ?? args.cmd ?? ''),
+  };
 }
 
 function behaviorOf(request, own, later, files, checks, errors, requestsByStep, steps) {
@@ -103,7 +108,7 @@ function behaviorOf(request, own, later, files, checks, errors, requestsByStep, 
       const recovered = calls.map(call => errors.get(call.resultSeq).returned).filter(recorded);
       const reads = nextCalls.find(call => call.status === 'returned' && call.target && lookupTools.has(call.name)
         && calls.some(failed => failed.target === call.target) && call.files.some(file => file.access === 'read'));
-      const same = nextCalls.find(call => calls.some(failed => failed.signature === call.signature));
+      const same = nextCalls.find(call => calls.some(failed => failed.name === call.name && failed.call.signature === call.call.signature));
       const changed = nextCalls.find(call => calls.some(failed => failed.name === call.name));
       const kind = reads ? 'read' : same ? 'same' : changed ? 'changed' : nextCalls.length ? 'other' : next ? 'reply' : 'ended';
       const action = reads ?? same ?? changed ?? nextCalls[0];
@@ -126,7 +131,7 @@ export function projectSessionEval(events, trace, turns, cwd, pressureProjection
     }
     const requests = group(target.requests, row => row.step), steps = new Map(turn.steps.map(step => [step.number, step]));
     const errors = new Map(target.errors.map(error => [error.failed, error]));
-    const all = turn.steps.flatMap(step => step.calls.map(call => observe({ ...call, step: step.number }, bySeq, cwd)))
+    const all = turn.steps.flatMap(step => step.calls.map(call => observe(call, step.number, bySeq, cwd)))
       .sort((a, b) => (a.launch ?? a.seq) - (b.launch ?? b.seq));
     const related = new Map();
     for (const call of all) {

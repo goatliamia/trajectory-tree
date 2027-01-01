@@ -131,7 +131,7 @@ function projectTurns(session, events, modelIndex, helpers) {
 
 export function projectOverviewSession(id, events, { cwd, inherited = 0 } = {}, catalog, runtime) {
   if (!events.some(event => event.type === 'turn/start' && event.seq >= inherited)) return null;
-  const { sessions: [trace] } = buildTracePayload(events, id, { cwd });
+  const { sessions: [trace] } = buildTracePayload(events, id, { cwd }, { lazySignature: true });
   const turns = projectTurns(trace, events, catalog.index, runtime.stream).filter(turn => turn.seq >= inherited);
   if (!turns.length) return null;
   const occupancy = projectSessionEval(events, trace, turns, cwd, runtime.pressure, catalog.index);

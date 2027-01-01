@@ -28,7 +28,7 @@ export function installController({$,state,categoryInfo,entity,documentBody,esc,
   const evalViews=installEvalViews($('eval-analysis-panel'),{expandComparison:state.diagnosisScope==='window'}),contextView=installContextOverlap($('context-analysis-panel'));
   let requestSupply=state.diagnosisScope==='context',supplyStamp=null;
   function ensureSupply(){if(state.tab!=='diagnosis'||!getData())return;const stamp=current().id+':'+getData().capturedAt;if(stamp===supplyStamp)return;supplyStamp=stamp;contextView.render(current().id);}
-  $('refresh-supply').onclick=async()=>{const button=$('refresh-supply');button.disabled=true;$('supply-status').textContent=__ttUi(' 正在更新…');try{const response=await apiFetch('/api/refresh',{method:'POST'});if(!response.ok)throw Error(__ttUi('当前配置刷新未完成'));supplyStamp=null;await load();$('supply-status').textContent='';}catch(error){$('supply-status').textContent=' '+error.message;}finally{button.disabled=false;}};
+  $('refresh-supply').onclick=async()=>{const button=$('refresh-supply');button.disabled=true;$('supply-status').textContent=__ttUi(' 正在更新…');try{const response=await apiFetch('/api/refresh',{method:'POST'});if(!response.ok)throw Error(__ttUi('当前配置刷新未完成'));supplyStamp=null;await load();armPoll(500);$('supply-status').textContent='';}catch(error){$('supply-status').textContent=' '+error.message;}finally{button.disabled=false;}};
   $('refresh').insertAdjacentHTML('beforebegin',__ttUi('<button type="button" class="tt-button" data-manage-kind="tool">管理加载项</button>'));
   installCapabilityManagement({current,getData,onSaved:()=>load(),openSkill:name=>showSkill(name)});
   const skillMapView=installSkillMap($('skill-management-panel'),{openSkill:name=>showSkill(name),openCatalog:skills=>openSkillView(renderSkillCatalog(skills),__ttUi('Skill 目录'))});
@@ -205,7 +205,20 @@ export function installController({$,state,categoryInfo,entity,documentBody,esc,
   $('close-detail').onclick=()=>$('detail-dialog').close();$('close-dialog').onclick=()=>$('source-dialog').close();$('about').onclick=about;
   for(const id of ['detail-dialog','source-dialog','skill-dialog'])$(id).addEventListener('click',event=>{if(event.target!==$(id))return;const r=$(id).getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)$(id).close();});
   $('detail-dialog').addEventListener('close',()=>{document.body.classList.remove('has-detail');});
-  let loadRevision=0,progressRevision=-1,polling=false,pollStarted=false,examplesJob=null,examplesValue;
+  let loadRevision=0,progressRevision=-1,polling=false,pollTimer=null,pollWanted=false,lastReloadAt=0,examplesJob=null,examplesValue;
+  const isInteracting=()=>Boolean(document.querySelector('dialog[open],.zoom-treemap.holding,.zoom-treemap.opening,.zoom-map-index:not([hidden]),.dw-window-brush.selecting,.dw-window-content:focus-within,.dw-route-content:focus-within,.co-filter-menu[open],.co-results-tools:focus-within'));
+  const hasActiveWork=progress=>Boolean(progress&&(progress.loading||progress.configurationChecking||progress.paused||(!progress.complete&&!progress.error)));
+  function armPoll(delay=2000){
+    if(!nativeWorkspace())return;
+    pollWanted=true;
+    if(pollTimer!=null||polling)return;
+    pollTimer=setTimeout(()=>{pollTimer=null;poll();},delay);
+  }
+  function stopPoll(){
+    pollWanted=false;
+    if(pollTimer!=null){clearTimeout(pollTimer);pollTimer=null;}
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pollWanted)armPoll(250);});
   async function ensureExamples(){
     if(examplesValue!==undefined){getData().demoExamples=examplesValue;return;}
     if(!examplesJob)examplesJob=apiFetch('/api/overlap-examples',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(value=>{examplesValue=value;return value;}).catch(()=>null).finally(()=>{examplesJob=null;});
@@ -222,22 +235,40 @@ export function installController({$,state,categoryInfo,entity,documentBody,esc,
     if(!response.ok)throw Error(__ttUi('当前配置暂时无法读取'));const data=await response.json();if(revision!==loadRevision)return;
     data.demoExamples=examplesValue;setData(data);if(!data.presets.some(row=>row.id===state.preset))state.preset=data.defaultPreset??data.presets[0]?.id;
     if(!data.presets.length)throw Error(__ttUi('当前工作区没有可读取的预设'));
+    lastReloadAt=Date.now();
     progressRevision=data.progress?.revision??progressRevision;renderOverview();
     if(nativeWorkspace()){
       const select=$('workspace-scope');select.innerHTML=__ttUi('<option value="all">全部工作区</option>');
       for(const workspace of data.workspaces??[]){const option=document.createElement('option');option.value=workspace.id;option.textContent=workspace.name||workspace.path;option.selected=workspace.id===data.workspace.id;select.append(option);}
       select.value=data.workspace.id??'all';select.onchange=()=>{const url=new URL(window.location.href);url.searchParams.set('workspace',select.value);window.location.assign(url);};
-      showProgress(data.progress);if(!pollStarted){pollStarted=true;poll();}
+      showProgress(data.progress);
+      if(hasActiveWork(data.progress))armPoll(data.progress?.loading||data.progress?.configurationChecking?2000:500);
+      else stopPoll();
     }
   }
   async function poll(){
     if(polling)return;polling=true;
+    let keepPolling=false;
     try{
-      if(document.hidden)return;
-      const response=await apiFetch('/api/status');if(!response.ok)return;const progress=await response.json();showProgress(progress);
-      if(progress.revision!==progressRevision&&!document.querySelector('dialog[open],.zoom-treemap.holding,.zoom-treemap.opening,.zoom-map-index:not([hidden]),.dw-window-brush.selecting,.dw-window-content:focus-within,.dw-route-content:focus-within,.co-filter-menu[open],.co-results-tools:focus-within')){progressRevision=progress.revision;evalViews.invalidate();await load();}
-    }catch{}finally{polling=false;setTimeout(poll,2000);}
+      if(document.hidden){keepPolling=pollWanted;return;}
+      const response=await apiFetch('/api/status');if(!response.ok){keepPolling=pollWanted;return;}
+      const progress=await response.json();showProgress(progress);
+      const active=hasActiveWork(progress);
+      const changed=progress.revision!==progressRevision;
+      if(changed&&!isInteracting()){
+        const shouldReload=!active||Date.now()-lastReloadAt>=2000;
+        if(shouldReload){progressRevision=progress.revision;evalViews.invalidate();await load();}
+        else keepPolling=true;
+      }else if(changed){
+        keepPolling=true;
+      }
+      if(active)keepPolling=true;
+    }catch{keepPolling=pollWanted;}finally{
+      polling=false;
+      if(keepPolling)armPoll(2000);
+      else stopPoll();
+    }
   }
-  $('refresh').onclick=async()=>{ui.skillRange=null;ui.skillKind='all';ui.skillActivity='all';ui.skillChanged=false;ui.skillUnused=false;detailUi.skillRange=null;detailUi.skillKind='all';if(state.tab==='skills')renderSkillPanel(false);const button=$('refresh'),usage=state.tab!=='home';button.disabled=true;button.textContent=usage?__ttUi('读取使用记录…'):__ttUi('读取中…');try{const response=await apiFetch(usage?'/api/refresh-usage':'/api/refresh',{method:'POST'});if(!response.ok)throw Error(__ttUi('刷新未完成，请重试'));evalViews.invalidate();await load();$('load-error').hidden=true;}catch(error){$('load-error').hidden=false;$('load-error').textContent=error.message;}finally{button.disabled=false;button.textContent=state.tab!=='home'?__ttUi('刷新使用记录'):__ttUi('刷新配置');}};
+  $('refresh').onclick=async()=>{ui.skillRange=null;ui.skillKind='all';ui.skillActivity='all';ui.skillChanged=false;ui.skillUnused=false;detailUi.skillRange=null;detailUi.skillKind='all';if(state.tab==='skills')renderSkillPanel(false);const button=$('refresh'),usage=state.tab!=='home';button.disabled=true;button.textContent=usage?__ttUi('读取使用记录…'):__ttUi('读取中…');try{const response=await apiFetch(usage?'/api/refresh-usage':'/api/refresh',{method:'POST'});if(!response.ok)throw Error(__ttUi('刷新未完成，请重试'));evalViews.invalidate();await load();if(usage)armPoll(500);$('load-error').hidden=true;}catch(error){$('load-error').hidden=false;$('load-error').textContent=error.message;}finally{button.disabled=false;button.textContent=state.tab!=='home'?__ttUi('刷新使用记录'):__ttUi('刷新配置');}};
   load().catch(error=>{$('load-error').hidden=false;$('load-error').textContent=error.message;});
 }

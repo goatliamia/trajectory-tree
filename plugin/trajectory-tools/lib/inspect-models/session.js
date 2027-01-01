@@ -23,6 +23,18 @@ const argumentSignature = (name, args) => {
   catch { normalized = String(args ?? ''); }
   return createHash('sha256').update(name + '\0' + normalized).digest('hex');
 };
+const attachLazySignature = (call, name, args) => {
+  Object.defineProperty(call, 'signature', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      const value = argumentSignature(name, args);
+      Object.defineProperty(this, 'signature', { value, writable: true, enumerable: true, configurable: true });
+      return value;
+    },
+  });
+  return call;
+};
 const argumentTarget = (args, name = '') => {
   try {
     const value=typeof args==='string'?JSON.parse(args):args;
@@ -68,7 +80,8 @@ function attachToolFeedback(call,raw,output){
   call.codeFrames=recordedDiagnostics({name:call.name,output:call.error?.message?call.error.message+'\n'+output:output,source,program});
 }
 
-export function projectSession(rows, source = {}) {
+export function projectSession(rows, source = {}, options = {}) {
+  const lazySignature = Boolean(options?.lazySignature);
   const header = rows.find(e => e.type === 'session');
   if (!header) throw new Error('Missing session header');
   if (header.version !== 4) throw new Error('Use a normalized session.v4.jsonl.zstd source');
@@ -94,19 +107,23 @@ export function projectSession(rows, source = {}) {
       let call = dispatches.get(dispatchId);
       if (call?.resultSeq != null) { diagnostics.duplicateResults++; continue; }
       if (!call) {
-        call = { id: d.subCallId, seq: e.seq, name: d.name, signature: argumentSignature(d.name, d.arguments),
+        call = { id: d.subCallId, seq: e.seq, name: d.name,
+          ...(lazySignature ? {} : { signature: argumentSignature(d.name, d.arguments) }),
           target: argumentTarget(d.arguments, d.name), args: excerpt(argumentText(d.arguments), 6000), start: e.time,
           end: null, resultSeq: null, status: 'unknown', error: null, result: null, inner: true,
           rootSeq: root.call.seq, startSeq: e.type === 'tool/ptc-dispatch-start' ? e.seq : null,measure:inputToolMeasure(d.name,d.arguments) };
+        if (lazySignature) attachLazySignature(call, d.name, d.arguments);
         root.step.calls.push(call); dispatches.set(dispatchId, call);
       }
       hasChildren.add(d.rootCallId); hasChildren.add(d.parentCallId);
       if (e.type === 'tool/ptc-dispatch') {
         const output = textOf(d.content);
-        Object.assign(call, { seq: e.seq, name: d.name, signature: argumentSignature(d.name, d.arguments),
+        Object.assign(call, { seq: e.seq, name: d.name,
+          ...(lazySignature ? {} : { signature: argumentSignature(d.name, d.arguments) }),
           target: argumentTarget(d.arguments, d.name), args: excerpt(argumentText(d.arguments), 6000), end: e.time,
           resultSeq: e.seq, status: d.isError || d.error ? 'error' : 'returned', error: d.error || null,
           result: excerpt(output, 8000) });
+        if (lazySignature) attachLazySignature(call, d.name, d.arguments);
         attachFailure(call, d, output, isShellTool(call.name) ? shellCommand(d.arguments) : undefined);
         attachToolFeedback(call,d.arguments,output);
       }
@@ -140,7 +157,8 @@ export function projectSession(rows, source = {}) {
       if (!step) throw new Error(`Call outside a step at seq ${e.seq}`);
       const id = key(d.turn, d.step, d.callId);
       if (calls.has(id)) throw new Error(`Duplicate call at seq ${e.seq}`);
-      const call = { id: d.callId, seq: e.seq, name: d.name, signature: argumentSignature(d.name, d.arguments), target: argumentTarget(d.arguments, d.name), args: excerpt(argumentText(d.arguments), 2200), start: e.time, end: null, resultSeq: null, status: 'unknown', error: null, result: null };
+      const call = { id: d.callId, seq: e.seq, name: d.name, ...(lazySignature ? {} : { signature: argumentSignature(d.name, d.arguments) }), target: argumentTarget(d.arguments, d.name), args: excerpt(argumentText(d.arguments), 2200), start: e.time, end: null, resultSeq: null, status: 'unknown', error: null, result: null };
+      if (lazySignature) attachLazySignature(call, d.name, d.arguments);
       if (isShellTool(d.name)) shellCommands.set(call, shellCommand(d.arguments));
       call.measure=inputToolMeasure(d.name,d.arguments);callArguments.set(call,d.arguments);
       step.calls.push(call); calls.set(id, call); roots.set(d.callId, { call, step });
@@ -210,12 +228,17 @@ const invocationSeq = call => call.inner ? call.startSeq : call.seq;
 export function analyzeTraceOverview(session) {
   const episodes=[],facts=[];
   for(const turn of session.turns){
+    // Skip error-episode pairing entirely for error-free turns (avoids sorting
+    // and lazy signature hashing when no call failed in this turn).
+    if(turn.errors>0){
     // A PTC child's display anchor is its result; follow-ups require its
     // actual invocation to start after the error, including for parallel calls.
     const calls=turn.steps.flatMap(s=>s.calls).filter(c=>invocationSeq(c)!=null)
       .sort((a,b)=>invocationSeq(a)-invocationSeq(b)),batches=[];
+    const errorNames=new Set();
+    for(const step of turn.steps)for(const c of step.calls)if(c.status==='error')errorNames.add(c.name);
     const startByAnchor=new Map(calls.map(c=>[c.seq,invocationSeq(c)])),successBySignature=new Map();
-    for(const c of calls) if(c.status==='returned'&&c.signature){
+    for(const c of calls) if(c.status==='returned'&&errorNames.has(c.name)&&c.signature){
       const bucket=successBySignature.get(c.signature);
       if(bucket===undefined) successBySignature.set(c.signature,[c]); else bucket.push(c);
     }
@@ -276,6 +299,7 @@ export function analyzeTraceOverview(session) {
         stepMs:unique(e.steps).reduce((n,num)=>{const s=turn.steps.find(s=>s.number===num);return n+s.end-s.start;},0),
         continuationMs:resolvedAt===null?null:Math.max(0,resolvedAt-firstError),sequence});
     }
+    }
     const ownEpisodes=episodes.filter(e=>e.turn===turn.number);
     facts.push({turn:turn.number,durationMs:endOf(turn)-turn.start,calls:turn.calls,steps:turn.steps.length,
       errors:turn.errors,episodeIds:ownEpisodes.map(e=>e.id),episodeCount:ownEpisodes.length,
@@ -294,9 +318,9 @@ export function analyzeTraceOverview(session) {
 }
 
 /** 把同一场会话的事件投影成页面数据(主会话;子会话暂不展开)。 */
-export function buildTracePayload(events, sessionId, source = {}) {
+export function buildTracePayload(events, sessionId, source = {}, options = {}) {
   const rows = [{ type: "session", id: sessionId, version: 4, parentSession: null }, ...(events || [])];
-  const session = projectSession(rows, { session: sessionId, ...source });
+  const session = projectSession(rows, { session: sessionId, ...source }, options);
   session.overview = analyzeTraceOverview(session);
   return { schema: 1, generatedAt: new Date().toISOString(), mainSession: session.id, sessions: [session] };
 }
