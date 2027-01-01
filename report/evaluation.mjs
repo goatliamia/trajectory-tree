@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { DATA_SCHEMA, validateDataset } from './contract.mjs';
-import { REPORT_COLUMNS } from '../plugin/trajectory-tools/lib/report-data.js';
-import { errorsForTurn } from '../plugin/analysis-view/lib/eval/overview/shared.mjs';
-import { evalCallInterval } from '../plugin/analysis-view/lib/eval/data.mjs';
-import { callDurationMs } from '../plugin/trajectory-tools/lib/tool-intervals.js';
+import { REPORT_COLUMNS } from '../plugin/dsh/lib/tools/report-data.js';
+import { errorsForTurn } from '../plugin/dsh/lib/eval/overview/shared.mjs';
+import { evalCallInterval } from '../plugin/dsh/lib/eval/data.mjs';
+import { callDurationMs } from '../plugin/dsh/lib/tools/tool-intervals.js';
 import { failureCategories, failureCategoryIndex, failureCondition, failureLabels, summarizeFailureAttributions } from '../lib/tool-attribution.mjs';
-import { projectFindingCalls, summarizeFindings } from '../plugin/analysis-view/lib/eval/findings.mjs';
-import { diagnosticLayer } from '../plugin/analysis-view/lib/eval/diagnostic-rules.mjs';
-import { codeExecutionData } from '../plugin/analysis-view/lib/eval/code-data.mjs';
+import { projectFindingCalls, summarizeFindings } from '../plugin/dsh/lib/eval/findings.mjs';
+import { diagnosticLayer } from '../plugin/dsh/lib/eval/diagnostic-rules.mjs';
+import { codeExecutionData } from '../plugin/dsh/lib/eval/code-data.mjs';
 import { toolControls } from '../lib/tool-control.mjs';
 
 export const EVALUATION_TABLES = ['summary', 'turns', 'tools', 'calls', 'errors', 'error-types', 'findings', 'code-execution', 'requests', 'models', 'window-bands'];

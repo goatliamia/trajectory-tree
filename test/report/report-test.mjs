@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { InspectionService } from '../../plugin/trajectory-tools/lib/inspect-service.js';
+import { InspectionService } from '../../plugin/dsh/lib/tools/inspect-service.js';
 import { PortableService } from '../../plugin/portable-tools/service.mjs';
 import { collectDataset,collectRecords } from '../../report/collect.mjs';
 import { bindFigure,validateDataset,groupSum } from '../../report/contract.mjs';
 import { renderFigure } from '../../report/components.mjs';
-import { reportTable } from '../../plugin/trajectory-tools/lib/report-data.js';
+import { reportTable } from '../../plugin/dsh/lib/tools/report-data.js';
 import { reportAssets,renderReport } from '../../report/render.mjs';
 import vm from 'node:vm';
 

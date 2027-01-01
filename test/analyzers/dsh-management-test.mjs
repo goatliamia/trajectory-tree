@@ -32,9 +32,9 @@ test('native configuration, reversible Skill policy and stale confirmation',asyn
   const patch={insert:[preset('standard'),preset('ptc'),{...preset('research-custom'),config:{...preset('research-custom').config,name:'研究工作'}}]};
   await writeFile(join(bundle,'cordis.patch.yml'),api.yaml.stringify([patch]));
   await writeFile(join(profileRoot,'cordis.patch.yml'),'# preserve this comment\n[]\n');
-  const policyPackage=join(profileRoot,'node_modules','dsh-analysis-view');await mkdir(policyPackage,{recursive:true});
-  await writeFile(join(policyPackage,'package.json'),JSON.stringify({name:'dsh-analysis-view',type:'module',exports:{'./skill-policy':'./skill-policy.js'}}));
-  await writeFile(join(policyPackage,'skill-policy.js'),await readFile('plugin/analysis-view/lib/skill-policy.js','utf8'));
+  const policyPackage=join(profileRoot,'node_modules','dsh-trajectory-tree');await mkdir(policyPackage,{recursive:true});
+  await writeFile(join(policyPackage,'package.json'),JSON.stringify({name:'dsh-trajectory-tree',type:'module',exports:{'./skill-policy':'./skill-policy.js'}}));
+  await writeFile(join(policyPackage,'skill-policy.js'),await readFile('plugin/dsh/lib/skill-policy.js','utf8'));
   const skillDir=join(workspace,'.dsh','skills','mine'),bundled=join(root,'bundled','built-in');
   await mkdir(skillDir,{recursive:true});await mkdir(bundled,{recursive:true});
   const source='---\nname: mine\ndescription: A fixture skill.\n# retain metadata comments\nuser-invocable: true\n---\n\nFixture body.\n';
@@ -90,7 +90,7 @@ test('native configuration, reversible Skill policy and stale confirmation',asyn
     await flip('skill','mine',true);
     assert.equal((await pick('skill','mine')).enabled,true);
     const config=await readComposition(api,{home,profileRoot});
-    assert.equal(allEntries(config.entries).find(r=>r.config?.id==='standard').config.plugins.some(r=>r.name==='dsh-analysis-view/skill-policy'),false);
+    assert.equal(allEntries(config.entries).find(r=>r.config?.id==='standard').config.plugins.some(r=>r.name==='dsh-trajectory-tree/skill-policy'),false);
     assert.equal(await textFile(join(skillDir,'SKILL.md')),source);
   });
   await t.test('bundled Skill uses the same preset policy without creating or modifying Skill files',async()=>{

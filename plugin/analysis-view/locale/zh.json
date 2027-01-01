@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "轨迹树",
-    "description": "沿会话轨迹查看工具、文件和上下文变化，用 Eval 对照耗时、用量与报错。",
-    "detail": "locale/detail.zh.md"
-  }
-}

@@ -566,15 +566,14 @@ async function main() {
   const record = (name, detail) => checks.push({ name, ok: true, ...detail });
 
   try {
-    // 1. Install both local plugins via real `dsh plugin --profile web add`
+    // 1. Install unified local DSH plugin via real `dsh plugin --profile web add`
     const install = spawnSync(process.execPath, [
       dshCli, 'plugin', '--profile', 'web', 'add',
-      join(REPO_ROOT, 'plugin', 'trajectory-tools'),
-      join(REPO_ROOT, 'plugin', 'analysis-view'),
+      join(REPO_ROOT, 'plugin', 'dsh'),
     ], { cwd: scratch, env, windowsHide: true, encoding: 'utf8', timeout: 120_000 });
     if (install.error) throw install.error;
     assert.equal(install.status, 0, `dsh plugin add failed:\n${install.stdout}\n${install.stderr}`);
-    record('plugin-install', { plugins: ['dsh-trajectory-tools', 'dsh-analysis-view'] });
+    record('plugin-install', { plugins: ['dsh-trajectory-tree'] });
 
     // 2. Write validated v4 zstd session + v3 workspace storage (defaultEnvironmentId only)
     const sessionId = 'e2e-dsh04-session-01';

@@ -1,7 +1,7 @@
 // Dependency-free report check: no installed DSH SDK or real session required.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { reportTable } from '../../plugin/trajectory-tools/lib/report-data.js';
+import { reportTable } from '../../plugin/dsh/lib/tools/report-data.js';
 import { renderReport } from '../../report/render.mjs';
 
 const data = reportTable({

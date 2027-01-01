@@ -4,7 +4,7 @@ import {mkdir,mkdtemp,readFile,writeFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
-import {editNativeConfig} from '../../plugin/analysis-view/lib/eval/native-config-edit.mjs';
+import {editNativeConfig} from '../../plugin/dsh/lib/eval/native-config-edit.mjs';
 
 test('official ConfigEditor preserves other expressions, applies through Loader and rolls back failed application',async t=>{
   const local=createRequire(import.meta.url);let anchor;

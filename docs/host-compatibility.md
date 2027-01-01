@@ -1,6 +1,6 @@
 # Shared views, host capabilities and language
 
-The four hosts use the same trajectory document, renderer and report components. Geometry, navigation, files, goal markers, context trends and report bindings use shared evidence. [Page assembly](../plugin/analysis-view/lib/trace/presentation.mjs) inserts the host adapter at one extension point. DSH supplies its [live data bridge](../plugin/analysis-view/lib/trace/dsh-bridge.js) and [conversation actions](../plugin/analysis-view/lib/trace/dsh-presentation.js). Portable hosts boot directly from a snapshot and add explanations for their own native records.
+The four hosts use the same trajectory document, renderer and report components. Geometry, navigation, files, goal markers, context trends and report bindings use shared evidence. [Page assembly](../plugin/dsh/lib/trace/presentation.mjs) inserts the host adapter at one extension point. DSH supplies its [live data bridge](../plugin/dsh/lib/trace/dsh-bridge.js) and [conversation actions](../plugin/dsh/lib/trace/dsh-presentation.js). Portable hosts boot directly from a snapshot and add explanations for their own native records.
 
 | Capability | DSH | Pi | Codex | Claude Code |
 | --- | --- | --- | --- | --- |
@@ -70,9 +70,9 @@ node view/assets/pi-host-test.mjs
 node view/assets/codex-host-test.mjs
 node analyzers/claude-host-test.mjs
 node report/test.mjs
-node plugin/analysis-view/self-test.mjs
-node plugin/analysis-view/presentation-test.mjs
-node --test plugin/analysis-view/goal-events-test.mjs plugin/analysis-view/stages-test.mjs plugin/analysis-view/resources-test.mjs
+node plugin/dsh/self-test.mjs
+node plugin/dsh/presentation-test.mjs
+node --test plugin/dsh/goal-events-test.mjs plugin/dsh/stages-test.mjs plugin/dsh/resources-test.mjs
 npm test --prefix plugin/portable-tools
 npm test --prefix plugin/trajectory-tools
 ```

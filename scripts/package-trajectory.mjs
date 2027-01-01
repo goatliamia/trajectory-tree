@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import {DIAGNOSIS_SKILLS} from '../skill/catalog.mjs';
-import {EVAL_PAGE_ASSETS} from '../plugin/analysis-view/lib/eval/render.mjs';
+import {EVAL_PAGE_ASSETS} from '../plugin/dsh/lib/eval/render.mjs';
 
 const args=process.argv.slice(2),host=args.includes('--host')?args[args.indexOf('--host')+1]:'codex';
 if(!['codex','pi','claude'].includes(host))throw Error('Package host must be codex, pi or claude');
@@ -29,11 +29,11 @@ for(const file of ['view/commands.html','view/commands.js'])copy(file);
 for(const file of ['report/base.css','report/style.css','report/layout.css','report/assembly.css','report/runtime.js','report/AUTHORING.md','report/WRITING.md','design/primitives.css','design/DESIGN.md','design/icons.svg','LICENSE'])copy(file);
 for (const name of ['page.html', 'page.js', 'shared/visual-tokens.css', 'shared/context-observation.css', 'shared/context-observation.js',
   'shared/context-trend-geometry.js', 'fonts/Geist-Variable.woff2', 'fonts/GeistMono-Variable.woff2', 'fonts/LICENSE.txt']) {
-  copy('plugin/analysis-view/lib/trace/' + name);
+  copy('plugin/dsh/lib/trace/' + name);
 }
 for(const name of ['pi-host.js','codex-host.js','claude-host.js'])copy('view/assets/'+name);
-for(const name of [...EVAL_PAGE_ASSETS,'views.css','diagnosis-gesture.js','diagnosis-trace.js'])copy('plugin/analysis-view/lib/eval/'+name);
-for(const name of ['page.html','style.css','occupancy.js','app.js'])copy('plugin/analysis-view/lib/eval/overview/'+name);
+for(const name of [...EVAL_PAGE_ASSETS,'views.css','diagnosis-gesture.js','diagnosis-trace.js'])copy('plugin/dsh/lib/eval/'+name);
+for(const name of ['page.html','style.css','occupancy.js','app.js'])copy('plugin/dsh/lib/eval/overview/'+name);
 if(host==='codex'||host==='claude')for(const name of [...DIAGNOSIS_SKILLS.map(s=>s.name),'trajectory-view','trajectory-eval']){
  const sourceRoot=join(root,'plugin',host,'skills',name);
  for(const sourceFile of files(sourceRoot)){

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Trajectory Tree",
+    "description": "Trajectory Tree, Eval, and model-facing diagnostic forensics tools with workspace-scoped history search.",
+    "detail": "locale/detail.en.md"
+  }
+}

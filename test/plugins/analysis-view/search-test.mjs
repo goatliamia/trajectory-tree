@@ -1,7 +1,7 @@
 // Host-half self-test: 按轮次分组的检索语义(大小写、轮次、prompt、scope、上限)+ 路由形状。
-// 用法:node plugin/analysis-view/search-test.mjs
-import { apply, logIdentity } from "../../../plugin/analysis-view/lib/index.js";
-import { eventText, searchTurns } from "../../../plugin/analysis-view/lib/conversation-search.js";
+// 用法:node plugin/dsh/search-test.mjs
+import { apply, logIdentity } from "../../../plugin/dsh/lib/index.js";
+import { eventText, searchTurns } from "../../../plugin/dsh/lib/conversation-search.js";
 
 let failed = 0;
 const results = [];

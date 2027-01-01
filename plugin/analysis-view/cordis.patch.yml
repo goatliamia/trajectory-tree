@@ -1,7 +1,0 @@
-# dsh-analysis-view bundle layer.
-#
-# The host entry exposes the view routes and native configuration schema.
-# The browser entry registers the settings page and conversation views.
-- insert:
-    - id: dsh-analysis-view
-      name: dsh-analysis-view

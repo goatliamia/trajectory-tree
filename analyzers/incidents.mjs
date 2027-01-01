@@ -2,9 +2,9 @@
 // Same serialized call arguments, marked error results, or turns without
 // recorded calls/messages do not determine task impact or a required action.
 //
-// 形状来自唯一一份声明(issue #6):plugin/analysis-view/lib/incident-shape.js。
+// 形状来自唯一一份声明(issue #6):plugin/dsh/lib/incident-shape.js。
 // 位置是反的(仓库脚本 import 包里的文件),因为运行期 import 不到仓库脚本 —— 声明必须跟着包走。
-import {computeIncidents} from '../plugin/analysis-view/lib/incident-facts.js';
+import {computeIncidents} from '../plugin/dsh/lib/incident-facts.js';
 
 export const incidents = {
   id: 'incidents',

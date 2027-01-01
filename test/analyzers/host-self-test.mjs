@@ -1,6 +1,6 @@
 // Host-half mechanical self-test: the host incident computation must obey the same pinned semantics.
 // Usage: node analyzers/host-self-test.mjs   (failure exits 1)
-import { classifyTool, computeCost, computeIncidents, computeWorkPath, deriveHarnessResponse } from '../../plugin/analysis-view/lib/index.js';
+import { classifyTool, computeCost, computeIncidents, computeWorkPath, deriveHarnessResponse } from '../../plugin/dsh/lib/index.js';
 import { cost } from '../../analyzers/cost.mjs';
 
 let failed = 0;

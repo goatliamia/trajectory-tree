@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { checkRecordedToolCalls } from '../../../plugin/trajectory-tools/lib/tool-call-checks.js';
+import { checkRecordedToolCalls } from '../../../plugin/dsh/lib/tools/tool-call-checks.js';
 
 const event = (seq, type, data = {}) => ({ seq, type, data });
 const tool = (name, parameters) => ({ name, parameters });

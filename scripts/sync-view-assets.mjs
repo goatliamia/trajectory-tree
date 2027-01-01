@@ -5,7 +5,7 @@ import { compileUiLiterals } from './ui-literals.mjs';
 import { CONTEXT_CATEGORIES } from '../lib/context-categories.mjs';
 
 const root = new URL('../', import.meta.url);
-const output = new URL('../plugin/analysis-view/lib/trace/shared/', import.meta.url);
+const output = new URL('../plugin/dsh/lib/trace/shared/', import.meta.url);
 const check = process.argv.includes('--check');
 
 const assets = {
@@ -21,12 +21,12 @@ const assets = {
   'tool-attribution.mjs': readFileSync(new URL('lib/tool-attribution.mjs', root), 'utf8'),
   'bash-observer.mjs': readFileSync(new URL('lib/bash-observer.mjs', root), 'utf8'),
   'pwsh-observer.mjs': readFileSync(new URL('lib/pwsh-observer.mjs', root), 'utf8'),
-  'io-outcome.mjs': readFileSync(new URL('plugin/trajectory-tools/lib/io-outcome.js', root), 'utf8'),
-  'tool-intervals.mjs': readFileSync(new URL('plugin/trajectory-tools/lib/tool-intervals.js', root), 'utf8'),
-  'tool-call-checks.mjs': readFileSync(new URL('plugin/trajectory-tools/lib/tool-call-checks.js', root), 'utf8'),
-  'official-stats.mjs': readFileSync(new URL('plugin/trajectory-tools/lib/official-stats.js', root), 'utf8'),
-  'request-context.mjs': readFileSync(new URL('plugin/trajectory-tools/lib/request-context.js', root), 'utf8'),
-  'usage.mjs': readFileSync(new URL('plugin/trajectory-tools/lib/usage.js', root), 'utf8')
+  'io-outcome.mjs': readFileSync(new URL('plugin/dsh/lib/tools/io-outcome.js', root), 'utf8'),
+  'tool-intervals.mjs': readFileSync(new URL('plugin/dsh/lib/tools/tool-intervals.js', root), 'utf8'),
+  'tool-call-checks.mjs': readFileSync(new URL('plugin/dsh/lib/tools/tool-call-checks.js', root), 'utf8'),
+  'official-stats.mjs': readFileSync(new URL('plugin/dsh/lib/tools/official-stats.js', root), 'utf8'),
+  'request-context.mjs': readFileSync(new URL('plugin/dsh/lib/tools/request-context.js', root), 'utf8'),
+  'usage.mjs': readFileSync(new URL('plugin/dsh/lib/tools/usage.js', root), 'utf8')
     .replace('./inspect-models/cache-efficiency.js', './cache-efficiency.mjs'),
   'scope-index.mjs': readFileSync(new URL('lib/scope-index.mjs', root), 'utf8'),
   'tool-colors.mjs': readFileSync(new URL('lib/tool-colors.mjs', root), 'utf8'),
@@ -55,7 +55,7 @@ for (const [name, content] of Object.entries(assets)) {
 }
 if (check && changed) process.exitCode = 1;
 
-const contextOutput = new URL('../plugin/analysis-view/lib/current-context/', import.meta.url);
+const contextOutput = new URL('../plugin/dsh/lib/current-context/', import.meta.url);
 const contextAssets = {
   'panel.js': readFileSync(new URL('view/current-context/panel.js', root), 'utf8'),
   'panel.css': readFileSync(new URL('view/current-context/panel.css', root), 'utf8'),

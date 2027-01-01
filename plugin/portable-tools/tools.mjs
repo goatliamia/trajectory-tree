@@ -1,7 +1,7 @@
 import { Type } from 'typebox';
 import { Compile } from 'typebox/compile';
-import { IO_OUTCOMES } from '../trajectory-tools/lib/io-outcome.js';
-import { CUT_DESCRIPTION, INSPECT_DESCRIPTIONS, TOOL_DESCRIPTIONS } from '../trajectory-tools/lib/tool-descriptions.js';
+import { IO_OUTCOMES } from '../dsh/lib/tools/io-outcome.js';
+import { CUT_DESCRIPTION, INSPECT_DESCRIPTIONS, TOOL_DESCRIPTIONS } from '../dsh/lib/tools/tool-descriptions.js';
 
 const string = { type: 'string', minLength: 1 }, integer = { type: 'integer', minimum: 0 };
 const turns = { type: 'object', properties: { from: { type: 'integer', minimum: 1 }, to: { type: 'integer', minimum: 1 } }, required: ['from', 'to'], additionalProperties: false };

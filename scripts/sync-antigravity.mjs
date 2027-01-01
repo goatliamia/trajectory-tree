@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { CONTEXT_CATEGORIES } from '../lib/context-categories.mjs';
-import { EVAL_PAGE_ASSETS } from '../plugin/analysis-view/lib/eval/render.mjs';
+import { EVAL_PAGE_ASSETS } from '../plugin/dsh/lib/eval/render.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sidecar = join(root, 'plugin/antigravity/sidecars/context_board');
@@ -63,7 +63,7 @@ export function syncAntigravity({ check = false } = {}) {
     .replace('../lib/step-insight.mjs', './trace/models/step-insight.mjs')
     .replace('../lib/tool-operation-model.mjs', './trace/models/tool-operation-model.mjs');
 
-  const traceFontsSrc = read('plugin/analysis-view/lib/trace/fonts.mjs')
+  const traceFontsSrc = read('plugin/dsh/lib/trace/fonts.mjs')
     .replaceAll("'./fonts/", "'../../fonts/")
     .replaceAll("'/analysis-view/trace/fonts/'", "'/fonts/'");
 
@@ -84,23 +84,23 @@ export function syncAntigravity({ check = false } = {}) {
     ['native/context-data.mjs', storeSrc],
     ['native/antigravity-host.js', read('view/assets/antigravity-host.js')],
     ['native/antigravity-adapter.mjs', adapterSrc],
-    ['native/trace/page.html', read('plugin/analysis-view/lib/trace/page.html')],
-    ['native/trace/page.js', read('plugin/analysis-view/lib/trace/page.js')],
-    ['native/trace/presentation.mjs', read('plugin/analysis-view/lib/trace/presentation.mjs')],
+    ['native/trace/page.html', read('plugin/dsh/lib/trace/page.html')],
+    ['native/trace/page.js', read('plugin/dsh/lib/trace/page.js')],
+    ['native/trace/presentation.mjs', read('plugin/dsh/lib/trace/presentation.mjs')],
     ['native/trace/fonts.mjs', traceFontsSrc],
-    ...listFiles('plugin/analysis-view/lib/trace/models', ['.mjs', '.js']).map(name => [
+    ...listFiles('plugin/dsh/lib/trace/models', ['.mjs', '.js']).map(name => [
       'native/trace/models/' + name,
-      read('plugin/analysis-view/lib/trace/models/' + name),
+      read('plugin/dsh/lib/trace/models/' + name),
     ]),
-    ...listFiles('plugin/analysis-view/lib/trace/shared', ['.mjs', '.js', '.css'])
+    ...listFiles('plugin/dsh/lib/trace/shared', ['.mjs', '.js', '.css'])
       .filter(name => !dshOnlyTraceModules.has(name))
-      .map(name => ['native/trace/shared/' + name, read('plugin/analysis-view/lib/trace/shared/' + name)]),
+      .map(name => ['native/trace/shared/' + name, read('plugin/dsh/lib/trace/shared/' + name)]),
     ...evalRuntimeFiles.map(name => [
       'native/eval/' + name,
-      read('plugin/analysis-view/lib/eval/' + name),
+      read('plugin/dsh/lib/eval/' + name),
     ]),
-    ...['Geist-Variable.woff2', 'GeistMono-Variable.woff2'].map(name => ['fonts/' + name, readFileSync(join(root, 'plugin/analysis-view/lib/trace/fonts', name))]),
-    ['fonts/LICENSE.txt', read('plugin/analysis-view/lib/trace/fonts/LICENSE.txt')],
+    ...['Geist-Variable.woff2', 'GeistMono-Variable.woff2'].map(name => ['fonts/' + name, readFileSync(join(root, 'plugin/dsh/lib/trace/fonts', name))]),
+    ['fonts/LICENSE.txt', read('plugin/dsh/lib/trace/fonts/LICENSE.txt')],
   ]);
 
   const changed = [];

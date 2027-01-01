@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {EvalWorkspaceService} from '../../../plugin/analysis-view/lib/eval/workspace-service.mjs';
+import {EvalWorkspaceService} from '../../../plugin/dsh/lib/eval/workspace-service.mjs';
 import {summarizeCurrentPreset} from '../../../analyzers/preset-statistics.mjs';
 import {buildSkillManagement} from '../../../analyzers/preset-skill-management.mjs';
 import {skillWindow,renderSkills} from '../../../view/workspace/skill-manager.js';
@@ -19,7 +19,7 @@ test('both forms of launcher overlay prevent edits to the underlying profile',as
 });
 
 test('published Eval browser modules include every relative dependency',async()=>{
-  const root=new URL('../../../plugin/analysis-view/lib/eval/workspace/ui/',import.meta.url),seen=new Set();
+  const root=new URL('../../../plugin/dsh/lib/eval/workspace/ui/',import.meta.url),seen=new Set();
   async function visit(url){
     assert.ok(url.href.startsWith(root.href),'browser imports stay in the published UI');
     if(seen.has(url.href))return;seen.add(url.href);

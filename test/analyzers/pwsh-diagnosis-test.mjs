@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectFindingCalls, summarizeFindings } from '../../plugin/analysis-view/lib/eval/findings.mjs';
-import { enrichFindingPowerShell } from '../../plugin/analysis-view/lib/eval/pwsh-evidence.mjs';
+import { projectFindingCalls, summarizeFindings } from '../../plugin/dsh/lib/eval/findings.mjs';
+import { enrichFindingPowerShell } from '../../plugin/dsh/lib/eval/pwsh-evidence.mjs';
 import { buildDiagnosisDraft } from '../../view/workspace/diagnosis-review.js';
 
 function sample(command,output,{status='returned',tool='pwsh',error,attribution}={}){

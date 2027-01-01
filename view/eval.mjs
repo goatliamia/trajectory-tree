@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { buildEvalData, diagnosisSource, EVAL_DETAIL_TURNS } from '../plugin/analysis-view/lib/eval/data.mjs';
-import { renderEvalPage } from '../plugin/analysis-view/lib/eval/render.mjs';
+import { buildEvalData, diagnosisSource, EVAL_DETAIL_TURNS } from '../plugin/dsh/lib/eval/data.mjs';
+import { renderEvalPage } from '../plugin/dsh/lib/eval/render.mjs';
 import { createAntigravityRuntime } from '../analyzers/antigravity-adapter.mjs';
 import { usageRow, usageSettlements } from '../analyzers/portable-usage.mjs';
 import { datasetAtCut } from '../analyzers/portable-sources.mjs';

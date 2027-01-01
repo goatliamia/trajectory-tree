@@ -12,19 +12,19 @@ import { diagnosisWorkspace } from '../../../analyzers/diagnosis-workspace.mjs';
 import { diagnosisView, windowView } from '../../../analyzers/eval-insights.mjs';
 import { hasContributionSyntax, scanContributions } from '../../../analyzers/preset-source-inventory.mjs';
 import { __contributionMemoStats } from '../../../analyzers/dsh-current-preset.mjs';
-import { projectOverviewSession } from '../../../plugin/analysis-view/lib/eval/overview/data.mjs';
-import { createOverviewModels } from '../../../plugin/analysis-view/lib/eval/overview/shared.mjs';
-import { OverviewSqliteIndex } from '../../../plugin/analysis-view/lib/eval/overview/sqlite-index.mjs';
+import { projectOverviewSession } from '../../../plugin/dsh/lib/eval/overview/data.mjs';
+import { createOverviewModels } from '../../../plugin/dsh/lib/eval/overview/shared.mjs';
+import { OverviewSqliteIndex } from '../../../plugin/dsh/lib/eval/overview/sqlite-index.mjs';
 import {
   ProjectorPool,
   benchmarkSamplePool,
   decodeZstdSessionBuffer,
   projectOverviewFromFile,
   readSessionEventsIncremental,
-} from '../../../plugin/analysis-view/lib/eval/overview/fast-projector.mjs';
-import { OverviewService } from '../../../plugin/analysis-view/lib/eval/overview/service.mjs';
-import { TraceQueue } from '../../../plugin/analysis-view/lib/trace-resources.js';
-import { summarizeFindings } from '../../../plugin/analysis-view/lib/eval/findings.mjs';
+} from '../../../plugin/dsh/lib/eval/overview/fast-projector.mjs';
+import { OverviewService } from '../../../plugin/dsh/lib/eval/overview/service.mjs';
+import { TraceQueue } from '../../../plugin/dsh/lib/trace-resources.js';
+import { summarizeFindings } from '../../../plugin/dsh/lib/eval/findings.mjs';
 
 const req = createRequire(import.meta.url);
 const { parse } = req('acorn');

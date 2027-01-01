@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inputToolMeasure, settleToolMeasure, diagnosticFrame, recordedDiagnostics, renderDiagnosticFrames, renderDiagnosticSummary, renderToolMeasure, toolFeedbackRuntime, parseApplyPatchInput } from '../../lib/tool-feedback.mjs';
-import { projectSession } from '../../plugin/analysis-view/lib/trace-build.js';
+import { projectSession } from '../../plugin/dsh/lib/trace-build.js';
 import vm from 'node:vm';
 
 test('line measures match official empty/trailing-newline and bounded replacement conventions',()=>{

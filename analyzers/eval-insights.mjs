@@ -1,5 +1,5 @@
-import { summarizeFindings } from '../plugin/analysis-view/lib/eval/findings.mjs';
-import { diagnosticSignals } from '../plugin/analysis-view/lib/eval/diagnostic-rules.mjs';
+import { summarizeFindings } from '../plugin/dsh/lib/eval/findings.mjs';
+import { diagnosticSignals } from '../plugin/dsh/lib/eval/diagnostic-rules.mjs';
 import { failureCategoryIndex } from '../lib/tool-attribution.mjs';
 const DAY=86400000,ZONE=28800000;
 export const occupancyBands=Array.from({length:20},(_,i)=>[(i+1)*5,`${i*5}–${(i+1)*5}%`]);

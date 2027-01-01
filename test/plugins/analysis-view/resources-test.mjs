@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { TraceResources, TraceQueue } from '../../../plugin/analysis-view/lib/trace-resources.js';
-import { TraceStages } from '../../../plugin/analysis-view/lib/trace-stages.js';
+import { TraceResources, TraceQueue } from '../../../plugin/dsh/lib/trace-resources.js';
+import { TraceStages } from '../../../plugin/dsh/lib/trace-stages.js';
 
 const gate = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const tick = () => new Promise(r => setImmediate(r));

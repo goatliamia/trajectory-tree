@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {renderTracePage} from '../../../plugin/analysis-view/lib/index.js';
+import {renderTracePage} from '../../../plugin/dsh/lib/index.js';
 import {ui} from '../../../lib/i18n.mjs';
 
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
@@ -12,7 +12,7 @@ assert.equal((html.match(/let studyShowTotal = false/g)||[]).length,1,'Native DS
 assert.ok(html.includes('study-source-actions')&&html.includes('study-total-toggle'));
 assert.ok(html.includes('compactTrendPolyline'));
 for(const match of html.matchAll(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/g))new vm.Script(match[1]);
-const shared=read('../../../plugin/analysis-view/lib/trace/shared/context-observation.js');
+const shared=read('../../../plugin/dsh/lib/trace/shared/context-observation.js');
 assert.equal(shared,read('../../../view/assets/context-observation.js'),'DSH and portable hosts ship identical overlay logic');
 const start=shared.indexOf('function studyStockLayer('),end=shared.indexOf('\n  // Translucent',start);
 assert.ok(start>=0&&end>start);
@@ -21,12 +21,12 @@ assert.equal(vm.runInNewContext('let studyShowTotal=false;const view="overview";
 
 // Exercise the shipped control markup: merely finding a label in the script
 // does not prove the builder actually emitted its checkbox.
-const renderer=read('../../../plugin/analysis-view/lib/trace/page.js');
+const renderer=read('../../../plugin/dsh/lib/trace/page.js');
 assert.match(renderer,/window\.__traceFocusTurn = function/,'The page exposes the deep-link focus entry');
 assert.match(renderer,/function reviewCostBlock\(/,'The context drawer ships the cost block');
 assert.match(renderer,/const DEEPSEEK_PRICES = \{/,'The generated page carries the shared price table');
-assert.match(read('../../../plugin/analysis-view/lib/trace/dsh-bridge.js'),/focusRequestedTurn/,'The bridge consumes the turn parameter');
-assert.match(read('../../../plugin/analysis-view/lib/trace/dsh-bridge.js'),/analysis-trace-focus-turn/,'The bridge accepts the in-place focus message');
+assert.match(read('../../../plugin/dsh/lib/trace/dsh-bridge.js'),/focusRequestedTurn/,'The bridge consumes the turn parameter');
+assert.match(read('../../../plugin/dsh/lib/trace/dsh-bridge.js'),/analysis-trace-focus-turn/,'The bridge accepts the in-place focus message');
 const controls=renderer.match(/layerBox\.innerHTML=[\s\S]*?\.join\(''\);/);
 assert.ok(controls,'Overview control markup is available');
 for(const locale of ['zh-CN','en']){

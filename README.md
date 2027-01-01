@@ -115,18 +115,17 @@ Antigravity 的「轨迹树」侧栏提供会话轨迹树、单对话 Eval、最
 <details>
 <summary><strong>DSH · 原生插件与分析面板</strong></summary>
 
-从 Git 安装工具包和分析面板。
+从 Git 安装统一 DSH 插件（含轨迹树、Eval 面板与模型取证工具）。
 
 ```sh
-dsh plugin --profile web add "https://github.com/goatliamia/trajectory-tree#path:/plugin/trajectory-tools" "https://github.com/goatliamia/trajectory-tree#path:/plugin/analysis-view"
+dsh plugin --profile web add "https://github.com/goatliamia/trajectory-tree#path:/plugin/dsh"
 ```
 
 也可以在仓库根目录打包并安装。
 
 ```sh
-npm pack ./plugin/trajectory-tools
-npm pack ./plugin/analysis-view
-dsh plugin --profile web add ./dsh-trajectory-tools-0.6.11.tgz ./dsh-analysis-view-0.11.2.tgz
+npm pack ./plugin/dsh
+dsh plugin --profile web add ./dsh-trajectory-tree-1.0.0.tgz
 ```
 
 重启 `dsh web`，在会话里打开「评估」或用 `/trajectory` 打开轨迹树。选好诊断问题后，点「填入对话」把草稿追加到当前输入框。插件面向 DSH 0.4.0 系列，逐包核对见[兼容与语言说明](docs/host-compatibility.md#dsh-version)。
@@ -136,9 +135,9 @@ dsh plugin --profile web add ./dsh-trajectory-tools-0.6.11.tgz ./dsh-analysis-vi
 在路径总览中，点击目标线可查看对应目标。点击事件点可查看那次变更，并从详情进入对应轮次的行动路径或对话。
 轨迹树从 DSH 会话记录估算七类请求构成，按轮和按步展示上下文变化。Eval 和取证工具使用同一批样本，宿主上报的输入量单列。
 
-在 DSH 插件管理中打开「轨迹树」，可配置右侧栏的「对话搜索」、轨迹图层和 Eval 工具排序。搜索默认开启，覆盖整段会话，可翻到更早的命中并跳回对应轮次。DSH 的按需解读会调用当前模型。压缩后对账默认开启，可设 `config.reconcile: false` 关闭。
+在 DSH 插件管理中打开「轨迹树」，可即时配置**历史对话范围**（默认仅当前工作区，可切换仅当前会话或所有工作区）、**压缩后对账**、右侧栏「对话搜索」、轨迹图层和 Eval 工具排序。搜索默认开启，覆盖整段会话，可翻到更早的命中并跳回对应轮次。DSH 的按需解读会调用当前模型。
 
-[分析面板](plugin/analysis-view/README.md) · [取证工具](plugin/trajectory-tools/README.md)
+[DSH 插件说明（分析面板与取证工具）](plugin/dsh/README.md)
 
 </details>
 
@@ -269,7 +268,7 @@ node scripts/sync-view-assets.mjs --check
 node scripts/build-trace-page.mjs --check
 npm run lint
 node scripts/run-tests.mjs
-npm test --prefix plugin/trajectory-tools
+npm run test:dist
 npm test --prefix plugin/portable-tools
 ```
 
@@ -281,4 +280,4 @@ npm test --prefix plugin/portable-tools
 
 [MIT](LICENSE) © 2026 goatliamia
 
-轨迹树和 Eval 随附由 Vercel 与 basement.studio 合作制作的 Geist Sans 和 Geist Mono，字体采用 SIL Open Font License 1.1。[Geist 官网](https://vercel.com/font) · [随附的字体许可证](plugin/analysis-view/lib/trace/fonts/LICENSE.txt)
+轨迹树和 Eval 随附由 Vercel 与 basement.studio 合作制作的 Geist Sans 和 Geist Mono，字体采用 SIL Open Font License 1.1。[Geist 官网](https://vercel.com/font) · [随附的字体许可证](plugin/dsh/lib/trace/fonts/LICENSE.txt)

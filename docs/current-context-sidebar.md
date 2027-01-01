@@ -27,9 +27,9 @@ DSH 会话输入 `/context-map`，直接在右侧栏打开当前保留上下文�
 
 | 层 | 入口 |
 | --- | --- |
-| 保留面与分类 | [request-context.js](../plugin/trajectory-tools/lib/request-context.js) |
-| 快照与原文接口 | [current-context-service.js](../plugin/analysis-view/lib/current-context-service.js) · [原生路由](../plugin/analysis-view/lib/index.js) |
-| 侧栏注册 | [client.js](../plugin/analysis-view/lib/client.js) |
+| 保留面与分类 | [request-context.js](../plugin/dsh/lib/tools/request-context.js) |
+| 快照与原文接口 | [current-context-service.js](../plugin/dsh/lib/current-context-service.js) · [原生路由](../plugin/dsh/lib/index.js) |
+| 侧栏注册 | [client.js](../plugin/dsh/lib/client.js) |
 | 视图源码 | [model.js](../view/current-context/model.js) · [panel.js](../view/current-context/panel.js) · [panel.css](../view/current-context/panel.css) |
 | 共用缩放 | [zoom-treemap.js](../view/workspace/zoom-treemap.js) |
 | 语言与资源生成 | [ui-locale.js](../view/assets/ui-locale.js) · [字面量编译](../scripts/ui-literals.mjs) · [资源同步](../scripts/sync-view-assets.mjs) |

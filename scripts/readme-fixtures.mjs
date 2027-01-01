@@ -1,13 +1,13 @@
 // Public, deterministic showcase data. No user profiles, transcripts or models.
-import {buildTracePayload} from '../plugin/analysis-view/lib/trace-build.js';
-import {traceContext} from '../plugin/analysis-view/lib/trace-context.js';
-import {readRequestContext} from '../plugin/analysis-view/lib/trace/shared/request-context.mjs';
-import {buildEvalData,diagnosisSource} from '../plugin/analysis-view/lib/eval/data.mjs';
-import {createRuntimeMetrics} from '../plugin/analysis-view/lib/eval-evidence.js';
-import {createOverviewModels,overviewCategories} from '../plugin/analysis-view/lib/eval/overview/shared.mjs';
-import {projectOverviewSession} from '../plugin/analysis-view/lib/eval/overview/data.mjs';
-import {renderOverviewPage} from '../plugin/analysis-view/lib/eval/overview/render.mjs';
-import {renderEvalPage} from '../plugin/analysis-view/lib/eval/render.mjs';
+import {buildTracePayload} from '../plugin/dsh/lib/trace-build.js';
+import {traceContext} from '../plugin/dsh/lib/trace-context.js';
+import {readRequestContext} from '../plugin/dsh/lib/trace/shared/request-context.mjs';
+import {buildEvalData,diagnosisSource} from '../plugin/dsh/lib/eval/data.mjs';
+import {createRuntimeMetrics} from '../plugin/dsh/lib/eval-evidence.js';
+import {createOverviewModels,overviewCategories} from '../plugin/dsh/lib/eval/overview/shared.mjs';
+import {projectOverviewSession} from '../plugin/dsh/lib/eval/overview/data.mjs';
+import {renderOverviewPage} from '../plugin/dsh/lib/eval/overview/render.mjs';
+import {renderEvalPage} from '../plugin/dsh/lib/eval/render.mjs';
 import {evaluationReportTables} from '../report/evaluation.mjs';
 import {renderReport} from '../report/render.mjs';
 

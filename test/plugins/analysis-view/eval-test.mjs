@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
-import { summarizeTrajectoryEval } from '../../../plugin/analysis-view/lib/eval-metrics.js';
-import { apply } from '../../../plugin/analysis-view/lib/index.js';
-import { buildTracePayload } from '../../../plugin/analysis-view/lib/trace-build.js';
-import { errorsForTurn } from '../../../plugin/analysis-view/lib/eval/overview/shared.mjs';
+import { summarizeTrajectoryEval } from '../../../plugin/dsh/lib/eval-metrics.js';
+import { apply } from '../../../plugin/dsh/lib/index.js';
+import { buildTracePayload } from '../../../plugin/dsh/lib/trace-build.js';
+import { errorsForTurn } from '../../../plugin/dsh/lib/eval/overview/shared.mjs';
 
 const text = value => [{ type: 'text', text: value }];
 const args = { file_path: '/project/panel.js', old_string: 'old', new_string: 'new' };

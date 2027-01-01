@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { EVAL_PAGE_ASSETS } from '../plugin/analysis-view/lib/eval/render.mjs';
+import { EVAL_PAGE_ASSETS } from '../plugin/dsh/lib/eval/render.mjs';
 import { syncAntigravity } from './sync-antigravity.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -68,15 +68,15 @@ function collectBundledRuntimeFiles() {
     'page.html', 'page.js', 'shared/visual-tokens.css', 'shared/context-observation.css',
     'shared/context-observation.js', 'shared/context-trend-geometry.js',
     'fonts/Geist-Variable.woff2', 'fonts/GeistMono-Variable.woff2', 'fonts/LICENSE.txt',
-  ]) trace('plugin/analysis-view/lib/trace/' + name);
+  ]) trace('plugin/dsh/lib/trace/' + name);
   for (const name of ['pi-host.js', 'codex-host.js', 'claude-host.js', 'antigravity-host.js']) {
     trace('view/assets/' + name);
   }
   for (const name of [...EVAL_PAGE_ASSETS, 'views.css', 'diagnosis-gesture.js', 'diagnosis-trace.js']) {
-    trace('plugin/analysis-view/lib/eval/' + name);
+    trace('plugin/dsh/lib/eval/' + name);
   }
   for (const name of ['page.html', 'style.css', 'occupancy.js', 'app.js']) {
-    trace('plugin/analysis-view/lib/eval/overview/' + name);
+    trace('plugin/dsh/lib/eval/overview/' + name);
   }
   return { runtimeFiles: [...copied].sort(), externalDeps: [...external].sort() };
 }

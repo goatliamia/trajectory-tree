@@ -1,6 +1,6 @@
 import { selectPortableEvidence, inspectData, usageRow, toolName } from './analysis.mjs';
-import { reportTable } from '../trajectory-tools/lib/report-data.js';
-import { summarizeToolOutcomes, TOOL_OUTCOME_BASIS } from '../trajectory-tools/lib/io-outcome.js';
+import { reportTable } from '../dsh/lib/tools/report-data.js';
+import { summarizeToolOutcomes, TOOL_OUTCOME_BASIS } from '../dsh/lib/tools/io-outcome.js';
 
 export function portableReportData(data, query, source) {
   const { session, context, turns, scopedCalls, calls, usage, turnNumbers } = selectPortableEvidence(data, query);

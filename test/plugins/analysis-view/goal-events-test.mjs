@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { readGoalChanges, invalidateGoalCache } from '../../../plugin/analysis-view/lib/goal-events.js';
-import { TraceStages } from '../../../plugin/analysis-view/lib/trace-stages.js';
-import { TraceResources } from '../../../plugin/analysis-view/lib/trace-resources.js';
+import { readGoalChanges, invalidateGoalCache } from '../../../plugin/dsh/lib/goal-events.js';
+import { TraceStages } from '../../../plugin/dsh/lib/trace-stages.js';
+import { TraceResources } from '../../../plugin/dsh/lib/trace-resources.js';
 
 const goal = (phase, seq = 3) => ({ type: 'goal/change', seq, time: 1000 + seq * 100,
   data: { goal: { id: 'synthetic', phase, revision: phase }, operation: phase } });
@@ -152,7 +152,7 @@ test('the actual details stage reads and applies persisted goal markers', async 
 });
 
 test('the actual npm file set can load the staged trace module', async () => {
-  const directory = resolve(dirname(fileURLToPath(import.meta.url)), '../../../plugin/analysis-view');
+  const directory = resolve(dirname(fileURLToPath(import.meta.url)), '../../../plugin/dsh');
   const temporary = await mkdtemp(join(tmpdir(), 'trajectory-pack-'));
   assert.ok(resolve(temporary).startsWith(resolve(tmpdir()) + sep));
   try {

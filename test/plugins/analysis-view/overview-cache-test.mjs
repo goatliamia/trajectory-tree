@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm,writeFile,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {OverviewDiskCache,restoreOverviewModels} from '../../../plugin/analysis-view/lib/eval/overview/persisted-cache.mjs';
-import {OverviewService} from '../../../plugin/analysis-view/lib/eval/overview/service.mjs';
-import {createOverviewModels} from '../../../plugin/analysis-view/lib/eval/overview/shared.mjs';
-import {TraceQueue} from '../../../plugin/analysis-view/lib/trace-resources.js';
+import {OverviewDiskCache,restoreOverviewModels} from '../../../plugin/dsh/lib/eval/overview/persisted-cache.mjs';
+import {OverviewService} from '../../../plugin/dsh/lib/eval/overview/service.mjs';
+import {createOverviewModels} from '../../../plugin/dsh/lib/eval/overview/shared.mjs';
+import {TraceQueue} from '../../../plugin/dsh/lib/trace-resources.js';
 
 test('restart reuse keeps empty results, rejects revisions and live cuts, and recovers from corrupt files',async()=>{
   const root=await mkdtemp(join(tmpdir(),'trajectory-overview-'));

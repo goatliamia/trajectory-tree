@@ -2,9 +2,9 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { normalizeLocale } from '../lib/i18n.mjs';
 import { hostCapabilities } from '../lib/host-capabilities.mjs';
-import { readTracePresentation, renderTraceDocument } from '../plugin/analysis-view/lib/trace/presentation.mjs';
-import { inlineTraceFonts } from '../plugin/analysis-view/lib/trace/fonts.mjs';
-import { editorMarkup, draftOptions, evalAsset } from '../plugin/analysis-view/lib/eval/render.mjs';
+import { readTracePresentation, renderTraceDocument } from '../plugin/dsh/lib/trace/presentation.mjs';
+import { inlineTraceFonts } from '../plugin/dsh/lib/trace/fonts.mjs';
+import { editorMarkup, draftOptions, evalAsset } from '../plugin/dsh/lib/eval/render.mjs';
 
 // Assemble current shipped renderer + shared observations + host semantics.
 // No dependency on a cached DSH conversation or its private stats snapshot.

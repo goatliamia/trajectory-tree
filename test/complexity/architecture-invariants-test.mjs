@@ -102,24 +102,24 @@ function assertOrderedInBody(relFile, fnName, firstToken, secondToken) {
 
 test('critical resource, cache, and inspection ordering guarantees hold', () => {
   // 1. retain-before-budget-trim
-  assertOrderedInBody('plugin/analysis-view/lib/trace-resources.js', 'retain', 'this.entries.set', 'this.trim');
+  assertOrderedInBody('plugin/dsh/lib/trace-resources.js', 'retain', 'this.entries.set', 'this.trim');
   // 2. release-viewer-before-resource
-  assertOrderedInBody('plugin/analysis-view/lib/trace-stages.js', 'release', 'entry.viewers.delete', 'this.resources.remove');
+  assertOrderedInBody('plugin/dsh/lib/trace-stages.js', 'release', 'entry.viewers.delete', 'this.resources.remove');
   // 3. validate-selection-before-preparation & load-before-inspection-build
-  assertOrderedInBody('plugin/trajectory-tools/lib/inspect-service.js', 'query', 'selection', 'this.prepare');
-  assertOrderedInBody('plugin/trajectory-tools/lib/inspect-service.js', 'prepare', 'this.load', 'buildInspection');
+  assertOrderedInBody('plugin/dsh/lib/tools/inspect-service.js', 'query', 'selection', 'this.prepare');
+  assertOrderedInBody('plugin/dsh/lib/tools/inspect-service.js', 'prepare', 'this.load', 'buildInspection');
   // 4. open-before-goal-reader-close
-  assertOrderedInBody('plugin/analysis-view/lib/trace/goal-events.js', 'readGoalChanges', 'persistence.open', 'handle.close');
+  assertOrderedInBody('plugin/dsh/lib/trace/goal-events.js', 'readGoalChanges', 'persistence.open', 'handle.close');
   // 5. atomic overview cache write -> rename -> this.prune
-  assertOrderedInBody('plugin/analysis-view/lib/eval/overview/persisted-cache.mjs', 'put', 'writeFile', 'rename');
-  assertOrderedInBody('plugin/analysis-view/lib/eval/overview/persisted-cache.mjs', 'put', 'rename', 'this.prune');
+  assertOrderedInBody('plugin/dsh/lib/eval/overview/persisted-cache.mjs', 'put', 'writeFile', 'rename');
+  assertOrderedInBody('plugin/dsh/lib/eval/overview/persisted-cache.mjs', 'put', 'rename', 'this.prune');
 });
 
 test('critical lexical bindings are explicitly imported', () => {
-  const stages = readFileSync(join(root, 'plugin/analysis-view/lib/trace-stages.js'), 'utf8');
+  const stages = readFileSync(join(root, 'plugin/dsh/lib/trace-stages.js'), 'utf8');
   assert.match(stages, /\bimport\b[^;]*\breadGoalChanges\b/);
   assert.match(stages, /\bimport\b[^;]*\bapplyGoalEvents\b/);
 
-  const sessionModel = readFileSync(join(root, 'plugin/trajectory-tools/lib/inspect-models/session.js'), 'utf8');
+  const sessionModel = readFileSync(join(root, 'plugin/dsh/lib/tools/inspect-models/session.js'), 'utf8');
   assert.match(sessionModel, /\bimport\b[^;]*\brecordedDiagnostics\b/);
 });

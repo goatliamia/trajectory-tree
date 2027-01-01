@@ -115,30 +115,29 @@ Antigravity's Trajectory Tree pane includes the conversation trace, single-sessi
 <details>
 <summary><strong>DSH · Native plugins and analysis panel</strong></summary>
 
-Install the tools and analysis panel from Git.
+Install the unified DSH plugin (Trajectory Tree, Eval panel, and model-facing forensics tools) from Git.
 
 ```sh
-dsh plugin --profile web add "https://github.com/goatliamia/trajectory-tree#path:/plugin/trajectory-tools" "https://github.com/goatliamia/trajectory-tree#path:/plugin/analysis-view"
+dsh plugin --profile web add "https://github.com/goatliamia/trajectory-tree#path:/plugin/dsh"
 ```
 
 To install from a local checkout, run these commands from the repository root.
 
 ```sh
-npm pack ./plugin/trajectory-tools
-npm pack ./plugin/analysis-view
-dsh plugin --profile web add ./dsh-trajectory-tools-0.6.11.tgz ./dsh-analysis-view-0.11.2.tgz
+npm pack ./plugin/dsh
+dsh plugin --profile web add ./dsh-trajectory-tree-1.0.0.tgz
 ```
 
-Restart `dsh web`, then open **Eval** or use `/trajectory` for the current session's path. Choose a diagnostic question and select **Fill conversation** to append the draft to the composer. The plugins target the DSH 0.4.0 line; see the [host compatibility notes](docs/host-compatibility.md#dsh-version).
+Restart `dsh web`, then open **Eval** or use `/trajectory` for the current session's path. Choose a diagnostic question and select **Fill conversation** to append the draft to the composer. The plugin targets the DSH 0.4.0 line; see the [host compatibility notes](docs/host-compatibility.md#dsh-version).
 
 Open **Eval overview** in the local DSH Web left sidebar to compare progress, model behavior, and tool errors across projects. The context section compares request and tool metrics by window occupancy.
 
 Select a goal line in the overview to open that goal. Select an event marker to inspect that change and open the associated turn in the action path or conversation.
 Trajectory Tree estimates seven categories of request context from DSH session records and shows changes by turn and step. Eval and the evidence tools share the samples. Reported input is shown separately.
 
-Open **Trajectory Tree** in DSH's plugin manager to configure right-sidebar conversation search, default trace layers, and the Eval tool sort. Search starts enabled and covers the full session. Load older matches and select a result to jump to its turn. DSH on-demand interpretation calls the current model. Disable the default post-compaction check-in with `config.reconcile: false`.
+Open **Trajectory Tree** in DSH's plugin manager to live-configure **History search scope** (defaults to current workspace; can switch to current session only or all workspaces), **Post-compaction reconcile**, right-sidebar conversation search, default trace layers, and the Eval tool sort. Search starts enabled and covers the full session. Load older matches and select a result to jump to its turn. DSH on-demand interpretation calls the current model.
 
-[Analysis panel](plugin/analysis-view/README.md) · [Evidence tools](plugin/trajectory-tools/README.md)
+[DSH plugin guide (analysis panel & forensics tools)](plugin/dsh/README.md)
 
 </details>
 
@@ -269,7 +268,7 @@ node scripts/sync-view-assets.mjs --check
 node scripts/build-trace-page.mjs --check
 npm run lint
 node scripts/run-tests.mjs
-npm test --prefix plugin/trajectory-tools
+npm run test:dist
 npm test --prefix plugin/portable-tools
 ```
 
@@ -281,4 +280,4 @@ npm test --prefix plugin/portable-tools
 
 [MIT](LICENSE) © 2026 goatliamia
 
-Trajectory Tree and Eval bundle Geist Sans and Geist Mono by Vercel in collaboration with basement.studio. The fonts are licensed under the SIL Open Font License 1.1. [Geist website](https://vercel.com/font) · [Bundled font license](plugin/analysis-view/lib/trace/fonts/LICENSE.txt)
+Trajectory Tree and Eval bundle Geist Sans and Geist Mono by Vercel in collaboration with basement.studio. The fonts are licensed under the SIL Open Font License 1.1. [Geist website](https://vercel.com/font) · [Bundled font license](plugin/dsh/lib/trace/fonts/LICENSE.txt)

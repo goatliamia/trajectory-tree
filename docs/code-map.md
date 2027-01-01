@@ -38,10 +38,10 @@ flowchart LR
 
 | 入口 | 关键语义 | 源码位置 |
 | --- | --- | --- |
-| DSH 路径页 | 用版本化切点加载阶段数据，子会话与细节按需读取 | [宿主路由](../plugin/analysis-view/lib/index.js) · [阶段与资源](../plugin/analysis-view/lib/trace-stages.js) |
-| DSH 总览 | 版本化摘要先查缓存，原始记录在低优先级队列中逐个投影；首批即展示，后续批次保留筛选和记录身份 | [总览服务](../plugin/analysis-view/lib/eval/overview/service.mjs) · [数据投影](../plugin/analysis-view/lib/eval/overview/data.mjs) · [分批装配](../plugin/analysis-view/lib/eval/overview/app.js) |
+| DSH 路径页 | 用版本化切点加载阶段数据，子会话与细节按需读取 | [宿主路由](../plugin/dsh/lib/index.js) · [阶段与资源](../plugin/dsh/lib/trace-stages.js) |
+| DSH 总览 | 版本化摘要先查缓存，原始记录在低优先级队列中逐个投影；首批即展示，后续批次保留筛选和记录身份 | [总览服务](../plugin/dsh/lib/eval/overview/service.mjs) · [数据投影](../plugin/dsh/lib/eval/overview/data.mjs) · [分批装配](../plugin/dsh/lib/eval/overview/app.js) |
 | 便携入口 | Pi 保留分支，Codex 读官方历史并关联匹配的 rollout，Claude 使用明确选中的 transcript | [CLI](../scripts/trajectory-view.mjs) · [单会话装配](../view/generate.mjs) · [项目总览](../view/overview.mjs) |
-| 原文与切点 | 读取与查询使用相同快照标识。报错、同参返回和未知结果来自配对的证据 | [便携切点](../plugin/portable-tools/sources.mjs) · [DSH 关联读取](../plugin/trajectory-tools/lib/linked-read.js) |
-| 诊断线索与代码执行 | 共用调用和失败证据，按来源、轮次归组；程序提供调查方向，草稿分来源列出取证查询 | [信号规则](../plugin/analysis-view/lib/eval/findings.mjs) · [代码投影](../plugin/analysis-view/lib/eval/code-data.mjs) · [草稿](../plugin/analysis-view/lib/eval/diagnosis.js) |
+| 原文与切点 | 读取与查询使用相同快照标识。报错、同参返回和未知结果来自配对的证据 | [便携切点](../plugin/portable-tools/sources.mjs) · [DSH 关联读取](../plugin/dsh/lib/tools/linked-read.js) |
+| 诊断线索与代码执行 | 共用调用和失败证据，按来源、轮次归组；程序提供调查方向，草稿分来源列出取证查询 | [信号规则](../plugin/dsh/lib/eval/findings.mjs) · [代码投影](../plugin/dsh/lib/eval/code-data.mjs) · [草稿](../plugin/dsh/lib/eval/diagnosis.js) |
 | 最终报告 | 从冻结的 Eval 表组织结论；流程图的节点和连线显式绑定证据，构成、趋势和表格保留原统计范围 | [指标表](../report/evaluation.mjs) · [流程图](../report/flow.mjs) · [报告写作](../report/WRITING.md) |
-| 页面、语言、报告 | 宿主适配放在入口。界面文字和原始日志分开，生成包保留字体、模板和声明的依赖 | [总览装配](../plugin/analysis-view/lib/eval/overview/render.mjs) · [语言运行时](../lib/i18n.mjs) · [报告绑定](../report/AUTHORING.md) |
+| 页面、语言、报告 | 宿主适配放在入口。界面文字和原始日志分开，生成包保留字体、模板和声明的依赖 | [总览装配](../plugin/dsh/lib/eval/overview/render.mjs) · [语言运行时](../lib/i18n.mjs) · [报告绑定](../report/AUTHORING.md) |

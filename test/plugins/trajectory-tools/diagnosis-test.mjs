@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { apply, costRequests } from '../../../plugin/trajectory-tools/lib/index.js';
-import { buildInspection } from '../../../plugin/trajectory-tools/lib/inspect.js';
+import { apply, costRequests } from '../../../plugin/dsh/lib/tools/index.js';
+import { buildInspection } from '../../../plugin/dsh/lib/tools/inspect.js';
 
 let seq = 0;
 const events = [], content = s => [{ type: 'text', text: s }];

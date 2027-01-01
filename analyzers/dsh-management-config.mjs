@@ -80,7 +80,7 @@ export async function configurationTargets(api, config, profileRoot, preset) {
       const enabled=configuredContribution(tool,row);
       const parent=row.scope==='preset'?presetRow:null;
       const basis=parent?allEntries(config.profileEntries).find(r=>r.id===parent.id):allEntries(config.profileEntries).find(r=>r.id===row.id);
-      const protectedRow=tool.name==='run_code'||row.name==='@deepseek-ai/dsh-tool-registry-ptc'||row.name==='@deepseek-ai/dsh-tool-registry-native'||/dsh-(?:plugin-manager|client-ui-plugin-manager|analysis-view|trajectory-tools)(?:\/|$)/.test(row.name);
+      const protectedRow=tool.name==='run_code'||row.name==='@deepseek-ai/dsh-tool-registry-ptc'||row.name==='@deepseek-ai/dsh-tool-registry-native'||/dsh-(?:plugin-manager|client-ui-plugin-manager|trajectory-tree|analysis-view|trajectory-tools)(?:\/|$)/.test(row.name);
       const sharedFlagTools=flag?tools.filter(t=>toolFlags[row.name]?.[t.name]===flag).map(t=>t.name):tools.map(t=>t.name);
       targets.push({id:hash(['tool',preset,row.scope,row.id,tool.name]),kind:'tool',name:tool.name,enabled,
         source:row.name,origin:provenance.origin,bundle:provenance.bundle,
@@ -95,7 +95,7 @@ export async function configurationTargets(api, config, profileRoot, preset) {
     id:hash(['bundle',bundle.name]),kind:'bundle',name:bundle.meta?.name?.zh??bundle.name,
     source:bundle.name,origin:bundle.official||bundle.availability==='installation'?'official':'plugin',enabled:bundle.enabled,
     scope:'web 配置下的所有预设',affected:bundle.rows.map(r=>r.moduleName),method:'DSH 插件包选择',
-    reason:bundle.name==='dsh-analysis-view'?'请从 DSH 插件管理停用轨迹树':bundle.readOnlyReason==='management-required'?'DSH 管理所需插件，不能停用':bundle.error?'插件清单无法完整读取，请在 DSH 中管理':null,_bundle:bundle,
+    reason:bundle.name==='dsh-trajectory-tree'||bundle.name==='dsh-analysis-view'?'请从 DSH 插件管理停用轨迹树':bundle.readOnlyReason==='management-required'?'DSH 管理所需插件，不能停用':bundle.error?'插件清单无法完整读取，请在 DSH 中管理':null,_bundle:bundle,
   });
   return targets;
 }

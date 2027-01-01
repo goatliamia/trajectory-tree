@@ -4,7 +4,7 @@
 // 真的**执行**组件树(createElement 递归调用函数组件,useState/useMemo 可用),于是 render 路径
 // 上的错(未定义组件、取错字段、key 缺失导致的崩)会在 node 里直接暴露出来。
 //
-// 用法:node plugin/analysis-view/self-test.mjs
+// 用法:node plugin/dsh/self-test.mjs
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
@@ -91,9 +91,9 @@ const sandbox = {
 };
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
-vm.runInContext(readFileSync(new URL("../../../plugin/analysis-view/lib/client.js", import.meta.url), "utf8"), sandbox);
+vm.runInContext(readFileSync(new URL("../../../plugin/dsh/lib/client.js", import.meta.url), "utf8"), sandbox);
 
-check("client: 模块向 __ModuleLoader__ 注册了自己", moduleDef !== null && moduleDef.id === "dsh-analysis-view", moduleDef && moduleDef.id);
+check("client: 模块向 __ModuleLoader__ 注册了自己", moduleDef !== null && moduleDef.id === "dsh-trajectory-tree", moduleDef && moduleDef.id);
 
 const required = [];
 const mod = moduleDef.factory((name) => {
@@ -131,8 +131,8 @@ const ctx = {
   get(name) { return ctx[name]; },
   sidebarRightTabs,
   configForms: {
-    get(id) { check("client: settings use the plugin's native configuration namespace", id === "dsh-analysis-view"); return form; },
-    whileServed(ids, register) { return ids.includes("dsh-analysis-view") ? register() : () => {}; },
+    get(id) { check("client: settings use the plugin's native configuration namespace", id === "dsh-trajectory-tree"); return form; },
+    whileServed(ids, register) { return ids.includes("dsh-trajectory-tree") ? register() : () => {}; },
   },
   sessions: { binding(id) { return id === "session-fixture" ? binding : undefined; } },
   conversation: { input: { requestDraftInitialization(target, options) {
@@ -162,7 +162,7 @@ check("client: 两个会话面板依次可打开", JSON.stringify(conversationPa
 ]));
 check("client: 已移除左侧上下文管理入口", contextPanels.length === 0);
 check("client: settings card is registered and search starts enabled",
-  settingsCard?.key === "dsh-analysis-view" && settingsCard.inject().form === form &&
+  settingsCard?.key === "dsh-trajectory-tree" && settingsCard.inject().form === form &&
   rightTabs.size === 2 && rightTabs.has('trajectory-current-context') && rightTabs.has(searchBody?.key) && searchBody?.inject("session-fixture").sessionId === "session-fixture");
 const disposeLegacy = sidebarRightTabs.register({ id: "dsh-conversation-search", kind: "conversation-search" });
 check("client: a legacy provider keeps one search entry",
@@ -212,25 +212,32 @@ function all(node, out = []) {
 }
 
 const saved = [];
-const savedValues = { conversationSearch: false, evalToolSort: "errors" };
+const savedValues = { conversationSearch: false, evalToolSort: "errors", historyAccess: "workspace", reconcile: true };
 const settingsForm = {
   ...form,
   getSnapshot: () => ({ status: "ready", writable: true, value: savedValues }),
   async set(key, value) { saved.push([key, value]); return true; },
 };
 const prefs = all(render(settingsView, { form: settingsForm }));
-const switches = prefs.filter(node => node.props?.role === "switch"), sortMenu = prefs.find(node => node.type === "menu");
+const switches = prefs.filter(node => node.props?.role === "switch");
+const menus = prefs.filter(node => node.type === "menu");
+const [historyMenu, sortMenu] = menus;
 check("settings: existing values and defaults reach the native controls",
-  switches.map(node => node.props.checked).join(",") === "false,true,true" && sortMenu?.props.selectedId === "errors");
-await switches[0].props.onChange({ target: { checked: true } });
-await switches[1].props.onChange({ target: { checked: false } });
+  switches.map(node => node.props.checked).join(",") === "true,false,true,true" &&
+  historyMenu?.props.selectedId === "workspace" &&
+  sortMenu?.props.selectedId === "errors");
+await switches[0].props.onChange({ target: { checked: false } });
+await switches[1].props.onChange({ target: { checked: true } });
 await switches[2].props.onChange({ target: { checked: false } });
+await switches[3].props.onChange({ target: { checked: false } });
+historyMenu.props.onSelect("all");
 sortMenu.props.onSelect("calls");
 check("settings: controls save the corresponding configuration fields",
-  JSON.stringify(saved) === JSON.stringify([["conversationSearch", true], ["traceContext", false], ["traceFiles", false], ["evalToolSort", "calls"]]));
+  JSON.stringify(saved) === JSON.stringify([["reconcile", false], ["conversationSearch", true], ["traceContext", false], ["traceFiles", false], ["historyAccess", "all"], ["evalToolSort", "calls"]]));
 const readOnly = all(render(settingsView, { form: { ...settingsForm, getSnapshot: () => ({ status: "ready", writable: false, value: savedValues }) } }));
 check("settings: read-only profiles disable switches and sort order",
-  readOnly.filter(node => node.props?.role === "switch").every(node => node.props.disabled) && readOnly.find(node => node.type === "menu")?.props.anchor.props.disabled);
+  readOnly.filter(node => node.props?.role === "switch").every(node => node.props.disabled) &&
+  readOnly.filter(node => node.type === "menu").every(menu => menu.props.anchor.props.disabled));
 
 const digest = {
   sessionId: "session-fixture",

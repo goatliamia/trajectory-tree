@@ -194,8 +194,8 @@ D-K1 / D-K3 的显示不等待长期规则已经写好，也不要求先证明�
 
 ## 11. 相关维护入口
 
-- [独立处置规则](../plugin/analysis-view/lib/eval/diagnostic-rules.mjs)负责 `signals`；[规则回归](../test/analyzers/diagnostic-rules-test.mjs)覆盖格式、执行层、候选条件和反例。
-- [共用反馈识别](../plugin/trajectory-tools/lib/tool-attribution.js)、[观察投影与分组](../plugin/analysis-view/lib/eval/findings.mjs)、[pwsh 静态补证](../plugin/analysis-view/lib/eval/pwsh-evidence.mjs)。
+- [独立处置规则](../plugin/dsh/lib/eval/diagnostic-rules.mjs)负责 `signals`；[规则回归](../test/analyzers/diagnostic-rules-test.mjs)覆盖格式、执行层、候选条件和反例。
+- [共用反馈识别](../plugin/dsh/lib/tools/tool-attribution.js)、[观察投影与分组](../plugin/dsh/lib/eval/findings.mjs)、[pwsh 静态补证](../plugin/dsh/lib/eval/pwsh-evidence.mjs)。
 - [过程诊断方法](../skill/trace-analysis/SKILL.md)、[静态上下文剖面](../skill/context-profile/SKILL.md)、[专项方法索引](diagnostic-prompts.md)、[Eval 首页源码](../view/workspace/README.md)。
 
 ## 12. 旧摘要接口的观察边界

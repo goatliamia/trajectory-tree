@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve, win32 } from 'node:path';
 import { readCodexOverview } from '../analyzers/codex-reader.mjs';
 import { loadPortableSource, datasetAtCut } from '../analyzers/portable-sources.mjs';
-import { projectFindingCalls } from '../plugin/analysis-view/lib/eval/findings.mjs';
+import { projectFindingCalls } from '../plugin/dsh/lib/eval/findings.mjs';
 import { usageRow, usageSettlements } from '../analyzers/portable-usage.mjs';
-import { renderOverviewPage } from '../plugin/analysis-view/lib/eval/overview/render.mjs';
-import { createOverviewModels, errorsForTurn, overviewCategories, span, valid } from '../plugin/analysis-view/lib/eval/overview/shared.mjs';
+import { renderOverviewPage } from '../plugin/dsh/lib/eval/overview/render.mjs';
+import { createOverviewModels, errorsForTurn, overviewCategories, span, valid } from '../plugin/dsh/lib/eval/overview/shared.mjs';
 import { normalizeLocale } from '../lib/i18n.mjs';
 
 const projectPath = value => {

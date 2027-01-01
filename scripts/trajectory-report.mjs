@@ -6,11 +6,11 @@ import {renderReport} from '../report/render.mjs';
 import {fileService,sourceOptions} from '../plugin/portable-tools/runtime.mjs';
 import {executeTool,TOOLS} from '../plugin/portable-tools/tools.mjs';
 import {evaluationReportTables,evaluationSession} from '../report/evaluation.mjs';
-import {buildEvalData} from '../plugin/analysis-view/lib/eval/data.mjs';
+import {buildEvalData} from '../plugin/dsh/lib/eval/data.mjs';
 import {createAntigravityRuntime} from '../analyzers/antigravity-adapter.mjs';
 import {portableRuntime} from '../view/eval.mjs';
 import {projectPortableOverview} from '../view/overview.mjs';
-import {createOverviewModels} from '../plugin/analysis-view/lib/eval/overview/shared.mjs';
+import {createOverviewModels} from '../plugin/dsh/lib/eval/overview/shared.mjs';
 
 const argv=process.argv.slice(2),action=argv[0],option=name=>{const at=argv.indexOf(name);return at<0?undefined:argv[at+1];};
 if(argv.includes('--help')||!action){console.log('trajectory-report: query --connection host.json --case KEY --tool TOOL [--request args.json]; prepare --connection host.json --case KEY --plan sources.json --bundle bundle.json; render --markdown report.md --bundle bundle.json --output report.html; components [--type TYPE]');process.exit(0);}

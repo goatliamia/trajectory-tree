@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { buildInspection, inspectionPage, readOfficialProjections, evidencePointers } from '../../../plugin/trajectory-tools/lib/inspect.js';
-import { InspectionService } from '../../../plugin/trajectory-tools/lib/inspect-service.js';
-import { replayOfficialStats, estimateToolsTokens } from '../../../plugin/trajectory-tools/lib/official-stats.js';
-import { apply, logIdentity } from '../../../plugin/trajectory-tools/lib/index.js';
+import { buildInspection, inspectionPage, readOfficialProjections, evidencePointers } from '../../../plugin/dsh/lib/tools/inspect.js';
+import { InspectionService } from '../../../plugin/dsh/lib/tools/inspect-service.js';
+import { replayOfficialStats, estimateToolsTokens } from '../../../plugin/dsh/lib/tools/official-stats.js';
+import { apply, logIdentity } from '../../../plugin/dsh/lib/tools/index.js';
 import { projectToolSchema } from '@deepseek-ai/dsh-tools';
 import { readFileSync } from 'node:fs';
-import { SKILL_BODY } from '../../../plugin/trajectory-tools/lib/skill.js';
-import { callTimingSummary } from '../../../plugin/trajectory-tools/lib/tool-intervals.js';
+import { SKILL_BODY } from '../../../plugin/dsh/lib/tools/skill.js';
+import { callTimingSummary } from '../../../plugin/dsh/lib/tools/tool-intervals.js';
 
 const timed = (start, end, status = 'returned') => ({ startSeq: 1, resultSeq: 2, start, end, status });
 assert.deepEqual(callTimingSummary([timed(0, 10), timed(0, 30, 'error'), timed(0, 20, 'cancelled'),
@@ -122,7 +122,7 @@ assert.equal(nativeLatency.items[1].evidence.end, null);
 assert.equal(nativeLatency.summary.official.wall, null);
 assert.equal(inspectionPage(index, 'cost', 0, 1).largestDefinitions.length, 1);
 assert.equal(index.views.latency.length, index.stepEntries.length, 'views retain compact references to one step evidence table');
-assert.equal(readFileSync(new URL('../../../plugin/trajectory-tools/skills/trajectory-query/SKILL.md',import.meta.url),'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/,''),SKILL_BODY,'runtime skill is loaded from its packaged source');
+assert.equal(readFileSync(new URL('../../../plugin/dsh/skills/trajectory-query/SKILL.md',import.meta.url),'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/,''),SKILL_BODY,'runtime skill is loaded from its packaged source');
 
 const live = {};
 const projectionsCtx = { get: name => name === 'sessionProjections' ? {

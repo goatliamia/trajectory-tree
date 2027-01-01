@@ -59,13 +59,11 @@ export async function captureDsh(browser, root, capture) {
     mkdirSync(skill, { recursive: true });
     writeFileSync(join(skill, 'SKILL.md'), '---\nname: csv-export\ndescription: Verify CSV headers and row totals against the billing fixtures.\n---\nRun the export tests and inspect the generated header.\n');
     writeFileSync(join(data, 'AGENTS.md'), 'Use the billing fixtures when changing CSV exports. Verify headers, row totals and the empty-report case.\n');
-    const bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-analysis-view', 'dsh-trajectory-tools'];
+    const bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-trajectory-tree'];
     const dependencies = {};
-    for (const name of bundles.slice(2)) {
-      const directory = join(root, 'plugin', name.slice(4));
-      symlinkSync(directory, join(packages, name), process.platform === 'win32' ? 'junction' : 'dir');
-      dependencies[name] = 'file:' + directory;
-    }
+    const directory = join(root, 'plugin', 'dsh');
+    symlinkSync(directory, join(packages, 'dsh-trajectory-tree'), process.platform === 'win32' ? 'junction' : 'dir');
+    dependencies['dsh-trajectory-tree'] = 'file:' + directory;
     writeFileSync(join(profile, 'cordis.yml'), '[]\n');
     writeFileSync(join(profile, 'package.json'), JSON.stringify({ name: 'dsh-profile-web', private: true, dependencies, dsh: { profile: { bundles } } }));
     child = spawn(process.execPath, [cli, '--profile', 'web', '--no-open', '--host', '127.0.0.1', '--port', '0'], {

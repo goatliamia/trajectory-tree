@@ -1,0 +1,10 @@
+# dsh-trajectory-tree unified bundle layer.
+#
+# The host entry mounts both the Trajectory Tree / Eval routes and the
+# model-facing diagnostic forensics tools, runtime skills, shared SQLite WAL
+# search index, and live-configurable settings (including workspace history
+# scope and compaction reconcile).
+# The browser entry registers the settings page and conversation views.
+- insert:
+    - id: dsh-trajectory-tree
+      name: dsh-trajectory-tree

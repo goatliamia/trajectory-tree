@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCurrentContext, buildRequestContext } from '../../../plugin/trajectory-tools/lib/request-context.js';
-import { CurrentContextService } from '../../../plugin/analysis-view/lib/current-context-service.js';
-import { buildTracePayload } from '../../../plugin/analysis-view/lib/trace/trace-build.js';
-import { traceActors, skillEvents } from '../../../plugin/analysis-view/lib/trace/trace-context.js';
-import { readRuntimeEvidence } from '../../../plugin/analysis-view/lib/trace/eval-evidence.js';
+import { buildCurrentContext, buildRequestContext } from '../../../plugin/dsh/lib/tools/request-context.js';
+import { CurrentContextService } from '../../../plugin/dsh/lib/current-context-service.js';
+import { buildTracePayload } from '../../../plugin/dsh/lib/trace/trace-build.js';
+import { traceActors, skillEvents } from '../../../plugin/dsh/lib/trace/trace-context.js';
+import { readRuntimeEvidence } from '../../../plugin/dsh/lib/trace/eval-evidence.js';
 
 test('current items follow the native replacement/projection and existing category totals', () => {
   const message = (role, source, units, body) => ({ role, source, units, content: [{ type: 'text', text: body }] });

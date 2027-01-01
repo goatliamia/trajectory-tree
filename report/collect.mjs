@@ -1,5 +1,5 @@
 import { validateDataset, DATA_SCHEMA } from './contract.mjs';
-import { reportTable } from '../plugin/trajectory-tools/lib/report-data.js';
+import { reportTable } from '../plugin/dsh/lib/tools/report-data.js';
 import {collectSummaryDataset} from './summary-data.mjs';
 
 // execute is supplied by the host: registered DSH tools, Pi extension, MCP,

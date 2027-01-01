@@ -18,7 +18,7 @@ const sandbox = {
   setTimeout, clearTimeout, console, URL, encodeURIComponent,
   AbortController,
 };
-vm.runInNewContext(readFileSync(new URL('../../../plugin/analysis-view/lib/client.js', import.meta.url), 'utf8'), sandbox);
+vm.runInNewContext(readFileSync(new URL('../../../plugin/dsh/lib/client.js', import.meta.url), 'utf8'), sandbox);
 
 const React = {
   createElement: (type, props, ...children) => ({ type, props: props || {}, children }),

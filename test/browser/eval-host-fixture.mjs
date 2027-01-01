@@ -12,7 +12,7 @@ function preset(id){
 }
 // Exercise the shipped workspace, including its compiled UI language layer.
 export async function evalHostFixture(){
-  const root=fileURLToPath(new URL('../../',import.meta.url)),ui=join(root,'plugin/analysis-view/lib/eval/workspace/ui'),files=new Map();
+  const root=fileURLToPath(new URL('../../',import.meta.url)),ui=join(root,'plugin/dsh/lib/eval/workspace/ui'),files=new Map();
   async function collect(dir,prefix=''){
     for(const entry of await readdir(dir,{withFileTypes:true})){
       const key=prefix+'/'+entry.name,path=join(dir,entry.name);
@@ -20,7 +20,7 @@ export async function evalHostFixture(){
     }
   }
   await collect(ui);
-  await collect(join(root,'plugin/analysis-view/lib/trace/fonts'),'/fonts');
+  await collect(join(root,'plugin/dsh/lib/trace/fonts'),'/fonts');
   const config={workspace:{id:'all',name:'全部工作区'},workspaces:[],presets:[preset('custom-a'),preset('custom-b'),...Array.from({length:26},(_,i)=>preset('custom-long-preset-'+i))],defaultPreset:'custom-a',capturedAt:Date.now(),coverage:{issues:[]},bundleInventory:[],progress:{revision:0,complete:true}};
   const server=createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname,json=data=>res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify(data));

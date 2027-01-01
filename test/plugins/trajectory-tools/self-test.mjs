@@ -38,7 +38,7 @@ import {
   logIdentity,
   norm,
   reconcileMessage,
-} from "../../../plugin/trajectory-tools/lib/index.js";
+} from "../../../plugin/dsh/lib/tools/index.js";
 
 let passed = 0;
 const failures = [];
@@ -323,7 +323,7 @@ check("并发: 参数不合法时判 false", registered.get("trajectory_read").i
 /* 运行时契约(0.1.6-alpha.2 起 cordis 强制):配置只能从 apply 第二参拿。
    ctx.config 会抛 `cannot get property "config" without inject` —— 插件树加载失败,
    而且自检全绿(假 ctx 当时太宽松)。这两条检查就是为了不再发生。 */
-check("apply 签名收第二参 config(运行时约定)", /export function apply\(ctx,\s*config/.test(readFileSync(new URL("../../../plugin/trajectory-tools/lib/index.js", import.meta.url), "utf8")), "配置入口必须是 apply 的第二参");
+check("apply 签名收第二参 config(运行时约定)", /export function apply\(ctx,\s*config/.test(readFileSync(new URL("../../../plugin/dsh/lib/tools/index.js", import.meta.url), "utf8")), "配置入口必须是 apply 的第二参");
 check("假 ctx 与真实 cordis 一样严格", (() => {
   try {
     void ctx.config;
@@ -332,7 +332,7 @@ check("假 ctx 与真实 cordis 一样严格", (() => {
     return /without inject/.test(error.message);
   }
 })(), "假 ctx 必须对未声明属性抛错");
-const pluginSource = readFileSync(new URL("../../../plugin/trajectory-tools/lib/index.js", import.meta.url), "utf8");
+const pluginSource = readFileSync(new URL("../../../plugin/dsh/lib/tools/index.js", import.meta.url), "utf8");
 const ctxConfigLines = pluginSource
   .split("\n")
   .map((line, index) => [index + 1, line])
@@ -734,7 +734,7 @@ eq("reconcile: 压缩后收尾点注入一句", base.steers.length, 1);
 const notice = base.steers[0] || {};
 eq("reconcile: 是 user 角色", notice.role, "user");
 eq("reconcile: 正文是默认那句话", notice.content && notice.content[0] && notice.content[0].text, DEFAULT_RECONCILE_SENTENCE);
-eq("reconcile: 声明来源是插件", notice.source && notice.source.kind, "plugin:dsh-trajectory-tools");
+eq("reconcile: 声明来源是插件", notice.source && notice.source.kind, "plugin:dsh-trajectory-tree");
 eq("reconcile: 形态是 notice(人读 summary)", notice.source && notice.source.form, "notice");
 check("reconcile: 带一句给人看的 summary", typeof (notice.source || {}).summary === "string" && notice.source.summary.length > 0);
 check("reconcile: 消息 id 非空", typeof notice.id === "string" && notice.id.length > 0);
@@ -818,7 +818,7 @@ const noticeEvents = [
 ];
 eq("对账通知不计入目录统计,人说的同一句话计入", indexEvents(noticeEvents).semanticEvents, 1);
 const NOTICE_ID = "session-notice-0005";
-HEADERS.set(NOTICE_ID, { id: NOTICE_ID, createdAt: 9000, cwd: "C:/notice" });
+HEADERS.set(NOTICE_ID, { id: NOTICE_ID, createdAt: 9000, cwd: "D:/work" });
 LOGS.set(NOTICE_ID, noticeEvents);
 LIVE_IDS.add(NOTICE_ID);
 const noticeSearch = await registered.get("trajectory_search").execute({ view: "events", session: NOTICE_ID, query: "reconcile-marker" });
@@ -847,6 +847,132 @@ const outputs = {
 for (const [name, value] of Object.entries(outputs)) {
   const hit = lossless(value);
   check("lossless JSON: " + name, hit === null, hit === null ? "" : "undefined/非有限数在 " + hit);
+}
+
+/* ---------------- Turn-level BM25F/Facet 检索、工作区权限与 live volatile 设置 ---------------- */
+{
+  const { registerTrajectoryTools } = await import("../../../plugin/dsh/lib/tools/index.js");
+  const { OverviewSqliteIndex } = await import("../../../plugin/dsh/lib/eval/overview/sqlite-index.mjs");
+  const { extractSearchDocument } = await import("../../../plugin/dsh/lib/tools/search-index.mjs");
+
+  const t0 = 1_766_500_000_000;
+  const sCur = {
+    id: "sess-cur",
+    header: { id: "sess-cur", cwd: "/ws-a", createdAt: t0 },
+    events: [
+      { seq: 0, type: "turn/start", time: t0, data: { turn: 1 } },
+      { seq: 1, type: "user/message", time: t0 + 10, data: { source: { kind: "user" }, content: [{ type: "text", text: "修复 sqlite-index.mjs 的锁问题" }] } },
+      { seq: 2, type: "tool/call", time: t0 + 20, data: { callId: "tc-1", name: "edit", arguments: JSON.stringify({ path: "plugin/dsh/lib/eval/overview/sqlite-index.mjs" }) } },
+      { seq: 3, type: "tool/result", time: t0 + 30, data: { message: { toolCallId: "tc-1", isError: true, content: [{ type: "text", text: "ERR_WORKER_INVALID_EXEC_ARGV when spawning worker" }] }, error: { code: "FS_NOT_OBSERVED" } } },
+      { seq: 4, type: "assistant/message", time: t0 + 40, data: { message: { content: [{ type: "text", text: "已通过设置 execArgv: [] 解决 Worker 启动报错" }] } } },
+      { seq: 5, type: "turn/end", time: t0 + 50, data: { turn: 1, reason: { kind: "completed" } } },
+      { seq: 6, type: "compaction/summary", time: t0 + 60, data: { summary: "第1轮修复了 sqlite-index.mjs 锁与 worker 参数问题", shadowedRange: { start: 0, end: 5 } } },
+      { seq: 7, type: "turn/start", time: t0 + 100, data: { turn: 2 } },
+      { seq: 8, type: "user/message", time: t0 + 110, data: { source: { kind: "user" }, content: [{ type: "text", text: "继续跑测试" }] } },
+      { seq: 9, type: "turn/end", time: t0 + 120, data: { turn: 2, reason: { kind: "completed" } } },
+    ],
+  };
+  const sSameWs = {
+    id: "sess-ws-a-old",
+    header: { id: "sess-ws-a-old", cwd: "/ws-a", createdAt: t0 - 10_000 },
+    events: [
+      { seq: 0, type: "turn/start", time: t0 - 10_000, data: { turn: 1 } },
+      { seq: 1, type: "user/message", time: t0 - 9_990, data: { source: { kind: "user" }, content: [{ type: "text", text: "检查 OverviewSqliteIndex 缓存淘汰" }] } },
+      { seq: 2, type: "tool/call", time: t0 - 9_980, data: { callId: "tc-2", name: "read", arguments: JSON.stringify({ path: "plugin/dsh/lib/eval/overview/sqlite-index.mjs" }) } },
+      { seq: 3, type: "assistant/message", time: t0 - 9_970, data: { message: { content: [{ type: "text", text: "确认 OverviewSqliteIndex 使用 WAL 模式" }] } } },
+      { seq: 4, type: "turn/end", time: t0 - 9_960, data: { turn: 1, reason: { kind: "completed" } } },
+    ],
+  };
+  const sOtherWs = {
+    id: "sess-ws-b",
+    header: { id: "sess-ws-b", cwd: "/ws-b", createdAt: t0 - 5_000 },
+    events: [
+      { seq: 0, type: "turn/start", time: t0 - 5_000, data: { turn: 1 } },
+      { seq: 1, type: "user/message", time: t0 - 4_990, data: { source: { kind: "user" }, content: [{ type: "text", text: "在项目 B 处理 DEP0190 警告" }] } },
+      { seq: 2, type: "assistant/message", time: t0 - 4_980, data: { message: { content: [{ type: "text", text: "项目 B 已移除 shell: true 消除 DEP0190" }] } } },
+      { seq: 3, type: "turn/end", time: t0 - 4_970, data: { turn: 1, reason: { kind: "completed" } } },
+    ],
+  };
+
+  const allSess = new Map([[sCur.id, sCur], [sSameWs.id, sSameWs], [sOtherWs.id, sOtherWs]]);
+  const searchIdx = new OverviewSqliteIndex(":memory:", "test-turn-search");
+  for (const s of allSess.values()) {
+    searchIdx.upsertSearchDocument(extractSearchDocument(s.id, s.header, s.events), "rev-1");
+  }
+
+  let liveAccess = "workspace";
+  let liveReconcile = true;
+  const tools2 = new Map();
+  const listeners2 = new Map();
+  const mockServices2 = {
+    sessionQuery: {
+      listSessions: async () => [...allSess.values()].map(s => ({ header: s.header, live: s.id === sCur.id, persisted: true })),
+      observeSession: async id => {
+        const s = allSess.get(id);
+        if (!s) throw new Error("not found");
+        return { header: s.header, events: s.events, source: s.id === sCur.id ? "live" : "persisted", [Symbol.dispose]() {} };
+      },
+      traceSession: async id => ({ target: { header: allSess.get(id).header }, complete: true, ancestors: [], descendants: [] }),
+    },
+    sessions: { get: id => id === sCur.id ? { id: sCur.id, header: sCur.header } : undefined },
+  };
+  const ctx2 = strictCtx({
+    tools: { register: t => { tools2.set(t.name, t); return () => tools2.delete(t.name); } },
+    on: (type, fn) => { if (!listeners2.has(type)) listeners2.set(type, []); listeners2.get(type).push(fn); return () => {}; },
+    effect: fn => fn(),
+    get: name => mockServices2[name],
+    logger: { info() {}, warn() {} },
+  });
+  registerTrajectoryTools(ctx2, {}, {
+    getSearchIndex: () => searchIdx,
+    getHistoryAccess: () => liveAccess,
+    isReconcileEnabled: () => liveReconcile,
+  });
+
+  const exec2 = { agent: { session: { id: sCur.id, header: sCur.header } } };
+  const sTool = args => tools2.get("trajectory_search").execute(args, exec2);
+  const rTool = args => tools2.get("trajectory_read").execute(args, exec2);
+
+  // 1. Cross-event Turn BM25F + code-aware camelCase/errorCode/file facets + shadowed flag
+  const rCrossEvent = await sTool({ view: "events", query: "sqlite-index.mjs exec argv", filter: { file: "sqlite-index.mjs", errorCode: "FS_NOT_OBSERVED", surface: "shadowed" } });
+  check("turn-bm25f: cross-event file + errorCode + shadowed matches Turn 1", rCrossEvent.ok && rCrossEvent.engine === "turn-bm25f" && rCrossEvent.items.length === 1 && rCrossEvent.items[0].session === sCur.id && rCrossEvent.items[0].shadowed === true && rCrossEvent.items[0].turnOutcome === "completed" && rCrossEvent.items[0].read?.tool === "trajectory_read", JSON.stringify(rCrossEvent));
+
+  // 2. CamelCase split matches OverviewSqliteIndex in same workspace
+  const rCamel = await sTool({ view: "events", query: "sqlite index WAL" });
+  check("turn-bm25f: camelCase split hits same-workspace session", rCamel.ok && rCamel.items.some(i => i.session === sSameWs.id), JSON.stringify(rCamel));
+
+  // 3. Default workspace scope isolates /ws-b and clamps scope:"all"
+  const rClamped = await sTool({ view: "events", query: "DEP0190", filter: { scope: "all" } });
+  check("historyAccess=workspace isolates other workspace and reports scopeClamped", rClamped.ok && rClamped.scopeClamped === "workspace" && rClamped.items.length === 0, JSON.stringify(rClamped));
+  const rReadDenied = await rTool({ session: sOtherWs.id, seq: 1 });
+  check("historyAccess=workspace denies trajectory_read on other workspace", rReadDenied.ok === false && /其他工作区/.test(rReadDenied.error), JSON.stringify(rReadDenied));
+
+  // 4. Live switch to historyAccess="all" unlocks cross-workspace search & read immediately
+  liveAccess = "all";
+  const rAll = await sTool({ view: "events", query: "DEP0190", filter: { terms: ["shell: true"] } });
+  check("historyAccess=all unlocks cross-workspace BM25F + RRF terms search", rAll.ok && rAll.items.length === 1 && rAll.items[0].session === sOtherWs.id && rAll.items[0].cwd === "/ws-b", JSON.stringify(rAll));
+
+  // 5. Live switch to historyAccess="current" restricts to current session only while keeping current forensics working
+  liveAccess = "current";
+  const rCurOnly = await sTool({ view: "sessions" });
+  check("historyAccess=current lists only current session", rCurOnly.ok && rCurOnly.items.length === 1 && rCurOnly.items[0].id === sCur.id, JSON.stringify(rCurOnly));
+  const rSameWsDenied = await rTool({ session: sSameWs.id, seq: 1 });
+  check("historyAccess=current blocks reading other same-workspace session", rSameWsDenied.ok === false && /仅当前会话/.test(rSameWsDenied.error), JSON.stringify(rSameWsDenied));
+  const rCurAllowed = await rTool({ session: sCur.id, seq: 1 });
+  check("historyAccess=current still allows reading current session", rCurAllowed.ok === true, JSON.stringify(rCurAllowed));
+
+  // 6. Live volatile reconcile toggle suppresses steer when false and fires when true
+  const liveSteers = [];
+  liveReconcile = false;
+  for (const fn of listeners2.get("session/event") || []) fn({ id: sCur.id, header: sCur.header }, { seq: 10, type: "compaction/end", data: {} });
+  for (const fn of listeners2.get("agent/turn-stopping") || []) fn({ agent: { session: { id: sCur.id }, steer: m => liveSteers.push(m) } });
+  eq("live volatile reconcile=false suppresses notice", liveSteers.length, 0);
+  liveReconcile = true;
+  for (const fn of listeners2.get("session/event") || []) fn({ id: sCur.id, header: sCur.header }, { seq: 11, type: "compaction/end", data: {} });
+  for (const fn of listeners2.get("agent/turn-stopping") || []) fn({ agent: { session: { id: sCur.id }, steer: m => liveSteers.push(m) } });
+  eq("live volatile reconcile=true restores notice", liveSteers.length, 1);
+
+  searchIdx.close();
 }
 
 /* ---------------- 结果 ---------------- */

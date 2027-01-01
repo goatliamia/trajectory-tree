@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { datasetFromNative, datasetAtCut } from '../../plugin/portable-tools/sources.mjs';
 import { hostCapabilities } from '../../lib/host-capabilities.mjs';
-import { diagnosticLayer } from '../../plugin/analysis-view/lib/eval/diagnostic-rules.mjs';
+import { diagnosticLayer } from '../../plugin/dsh/lib/eval/diagnostic-rules.mjs';
 
 const ordered = value => Array.isArray(value) ? value.map(ordered) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, ordered(value[key])])) : value;

@@ -8,7 +8,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const packages = ['trajectory-tools', 'analysis-view'];
+const packages = ['dsh'];
 const packagesOnDisk = packages.map(dir => {
   const folder = join(root, 'plugin', dir);
   const pkg = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));

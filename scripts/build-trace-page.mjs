@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Deterministically compile view/trace/ into plugin/analysis-view/lib/trace/{page.html,page.js,models/,fonts/}.
+// Deterministically compile view/trace/ into plugin/dsh/lib/trace/{page.html,page.js,models/,fonts/}.
 // Zero dependency on local .dsh/ session snapshots. Pass --check in CI to detect drift.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -12,7 +12,7 @@ import { toolFeedbackRuntime, toolFeedbackCss } from '../lib/tool-feedback.mjs';
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const traceSrc = join(root, 'view/trace');
 const baseSrc = join(traceSrc, 'base');
-const outDir = join(root, 'plugin/analysis-view/lib/trace');
+const outDir = join(root, 'plugin/dsh/lib/trace');
 const check = process.argv.includes('--check');
 
 const read = (dir, name) => readFileSync(resolve(dir, name), 'utf8').replace(/\r\n/g, '\n');

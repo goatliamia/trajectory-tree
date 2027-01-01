@@ -62,7 +62,7 @@ try{
  for(const host of ['codex','pi','claude']){
   const name='trajectory-tree-'+host,installed=unpack(name,version),directory=join(work,name);
   assert.ok(existsSync(join(installed,'node_modules/typebox/package.json')));
-  assert.ok(!existsSync(join(installed,'plugin/trajectory-tools/lib/inspect-methods.js')),'No stale tool-owned methods in a clean package');
+  assert.ok(!existsSync(join(installed,'plugin/dsh/lib/tools/inspect-methods.js')),'No stale tool-owned methods in a clean package');
   const skillRoot=host!=='pi'?join(installed,'skills'):join(installed,'plugin/portable-tools/skills');
   checkLinks(skillRoot,{portable:true});
   const run=(script,args)=>JSON.parse(execFileSync(process.execPath,[join(installed,'scripts',script),...args],{encoding:'utf8',cwd:directory,windowsHide:true}));
@@ -137,11 +137,10 @@ try{
   const markdown=join(directory,'report.md');writeFileSync(markdown,'# Independent package\n\nReport renderer asset check.\n');
   const report=run('trajectory-report.mjs',['render','--markdown',markdown,'--bundle',bundle,'--output',join(directory,'report.html')]);assert.equal(report.ok,true);
  }
- const dshVersion=JSON.parse(readFileSync(join(root,'plugin/trajectory-tools/package.json'),'utf8')).version;
- const dshInstalled=unpack('dsh-trajectory-tools',dshVersion);checkLinks(join(dshInstalled,'skills'));
- assert.ok(!existsSync(join(dshInstalled,'lib/inspect-methods.js')));
- execFileSync(process.execPath,['--test',join(dshInstalled,'request-context-test.mjs')],{cwd:dshInstalled,windowsHide:true});
- const {loadDiagnosticSkills,SKILL_BODY}=await import(pathToFileURL(join(dshInstalled,'lib/skill.js')).href);
+ const dshVersion=JSON.parse(readFileSync(join(root,'plugin/dsh/package.json'),'utf8')).version;
+ const dshInstalled=unpack('dsh-trajectory-tree',dshVersion);checkLinks(join(dshInstalled,'skills'));
+ assert.ok(!existsSync(join(dshInstalled,'lib/tools/inspect-methods.js')));
+ const {loadDiagnosticSkills,SKILL_BODY}=await import(pathToFileURL(join(dshInstalled,'lib/tools/skill.js')).href);
  assert.ok(SKILL_BODY.includes('原文位置'));
  assert.deepEqual(loadDiagnosticSkills().map(s=>s.name),['trace-analysis','context-profile']);
  for(const skill of loadDiagnosticSkills()){
@@ -149,19 +148,17 @@ try{
   assert.ok(existsSync(join(skill.resourceBase.path,'SKILL.md')));
   assert.ok(!skill.content.startsWith('---'));
  }
- const dshViewVersion=JSON.parse(readFileSync(join(root,'plugin/analysis-view/package.json'),'utf8')).version;
- const dshView=unpack('dsh-analysis-view',dshViewVersion);
- const {renderEvalPage}=await import(pathToFileURL(join(dshView,'lib/eval/render.mjs')).href);
+ const {renderEvalPage}=await import(pathToFileURL(join(dshInstalled,'lib/eval/render.mjs')).href);
  assert.ok(renderEvalPage({},{locale:'zh-CN',diagnosis:{session:'package-dsh'},mode:'dsh'}).includes('id="diagnosis-editor"'));
- const {renderOverviewPage}=await import(pathToFileURL(join(dshView,'lib/eval/overview/render.mjs')).href);
+ const {renderOverviewPage}=await import(pathToFileURL(join(dshInstalled,'lib/eval/overview/render.mjs')).href);
  assert.ok(renderOverviewPage({locale:'en'}).includes('installUi("en", false)'));
- const viewPackage=JSON.parse(readFileSync(join(dshView,'package.json'),'utf8'));
- assert.ok(existsSync(join(dshView,viewPackage.main)));
- assert.equal(JSON.parse(readFileSync(join(dshView,'locale/zh.json'),'utf8')).meta.title,'轨迹树');
- assert.equal(JSON.parse(readFileSync(join(dshView,'locale/en.json'),'utf8')).meta.title,'Trajectory Tree');
+ const viewPackage=JSON.parse(readFileSync(join(dshInstalled,'package.json'),'utf8'));
+ assert.ok(existsSync(join(dshInstalled,viewPackage.main)));
+ assert.equal(JSON.parse(readFileSync(join(dshInstalled,'locale/zh.json'),'utf8')).meta.title,'轨迹树');
+ assert.equal(JSON.parse(readFileSync(join(dshInstalled,'locale/en.json'),'utf8')).meta.title,'Trajectory Tree');
  for (const locale of ['zh','en']) {
-  const {meta} = JSON.parse(readFileSync(join(dshView,'locale',locale+'.json'),'utf8'));
-  assert.ok(readFileSync(join(dshView,meta.detail),'utf8').includes('/context-map'), 'Localized settings introduction is present in the archive');
+  const {meta} = JSON.parse(readFileSync(join(dshInstalled,'locale',locale+'.json'),'utf8'));
+  assert.ok(readFileSync(join(dshInstalled,meta.detail),'utf8').includes('/context-map'), 'Localized settings introduction is present in the archive');
  }
  assert.match(readFileSync(join(dshView,'lib/trace/fonts/LICENSE.txt'),'utf8'), /SIL OPEN FONT LICENSE Version 1\.1/);
  const {buildDigest}=await import(pathToFileURL(join(dshView,'lib/index.js')).href);

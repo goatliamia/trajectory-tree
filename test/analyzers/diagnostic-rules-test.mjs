@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {attributeToolFailure} from '../../plugin/trajectory-tools/lib/tool-attribution.js';
+import {attributeToolFailure} from '../../plugin/dsh/lib/tools/tool-attribution.js';
 import {attributeToolFailure as attributeToolFailureSource, failureCategories, failureLabels, isProgramTool} from '../../lib/tool-attribution.mjs';
 import {applyApprovalControls, failureControls, controlTitle} from '../../lib/tool-control.mjs';
-import {diagnosticLayer} from '../../plugin/analysis-view/lib/eval/diagnostic-rules.mjs';
-import {summarizeFindings,projectFindingCalls} from '../../plugin/analysis-view/lib/eval/findings.mjs';
+import {diagnosticLayer} from '../../plugin/dsh/lib/eval/diagnostic-rules.mjs';
+import {summarizeFindings,projectFindingCalls} from '../../plugin/dsh/lib/eval/findings.mjs';
 import {buildDiagnosisDraft, classificationNote} from '../../view/workspace/diagnosis-review.js';
-import {projectSession} from '../../plugin/trajectory-tools/lib/inspect-models/session.js';
+import {projectSession} from '../../plugin/dsh/lib/tools/inspect-models/session.js';
 
 const feedback=(output,options={})=>attributeToolFailure({status:'error',tool:'pwsh',exitCode:1,command:'work',output,...options});
 const row=(a,seq=1,turn=1)=>({...a,seq,result:seq+1,turn,tool:'pwsh',status:'error',session:'source',cut:100,attributionBasis:a.basis});

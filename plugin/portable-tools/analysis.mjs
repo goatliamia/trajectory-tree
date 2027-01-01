@@ -1,7 +1,7 @@
 import { hash } from './sources.mjs';
 import { estimateVisibleTokens } from '../../analyzers/codex-adapter.mjs';
-import { matchesIoOutcome, summarizeToolOutcomes, TOOL_OUTCOME_BASIS } from '../trajectory-tools/lib/io-outcome.js';
-import { callDurationMs, intervalUnion } from '../trajectory-tools/lib/tool-intervals.js';
+import { matchesIoOutcome, summarizeToolOutcomes, TOOL_OUTCOME_BASIS } from '../dsh/lib/tools/io-outcome.js';
+import { callDurationMs, intervalUnion } from '../dsh/lib/tools/tool-intervals.js';
 import { groupRows } from '../../lib/scope-index.mjs';
 import { usageRow, usageSettlements } from './usage.mjs';
 

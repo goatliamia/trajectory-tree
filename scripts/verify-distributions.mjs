@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Clean-room end-to-end distribution verifier for every user-facing install channel:
-//   1. DSH plugin tarballs (`npm pack` on plugin/analysis-view & plugin/trajectory-tools)
+//   1. Unified DSH plugin tarball (`npm pack` on plugin/dsh -> dsh-trajectory-tree)
 //   2. Antigravity plugin install (`scripts/install-antigravity.mjs`)
 //   3. Portable host bundles (`codex`, `claude`, `pi` via `scripts/package-trajectory.mjs`)
 // Every artifact is extracted/copied into an isolated temp directory OUTSIDE the repository
@@ -125,17 +125,29 @@ function assertManifestTargets(pkgRoot) {
   return pkg;
 }
 
-async function verifyDshAnalysisView(scratch) {
-  const { pkgRoot, tgzName } = packAndExtract(join(REPO, 'plugin/analysis-view'), scratch);
+async function verifyDshUnified(scratch) {
+  const { pkgRoot, tgzName } = packAndExtract(join(REPO, 'plugin/dsh'), scratch);
   const pkg = assertManifestTargets(pkgRoot);
+  assert.equal(pkg.name, 'dsh-trajectory-tree');
   const jsCount = auditRelativeImports(pkgRoot);
   for (const required of [
+    'lib/dsh-entry.js',
+    'lib/settings.js',
+    'lib/client.js',
+    'lib/skill-policy.js',
+    'lib/tools/index.js',
+    'lib/tools/search-index.mjs',
+    'lib/tools/diagnostic-prompts.js',
     'lib/eval/overview/sqlite-index.mjs',
     'lib/eval/overview/fast-projector.mjs',
     'lib/eval/overview/projector-worker.mjs',
     'lib/eval/workspace/ui/app.js',
     'lib/current-context/panel.js',
     'lib/trace/fonts/Geist-Variable.woff2',
+    'report/WRITING.md',
+    'skills/trace-analysis/SKILL.md',
+    'skills/trajectory-query/SKILL.md',
+    'skills/context-profile/SKILL.md',
   ]) {
     assert.ok(existsSync(join(pkgRoot, required)), `${pkg.name}: packed tarball missing ${required}`);
   }
@@ -144,8 +156,10 @@ async function verifyDshAnalysisView(scratch) {
   const { OverviewSqliteIndex } = await import(pathToFileURL(join(pkgRoot, 'lib/eval/overview/sqlite-index.mjs')).href);
   const { renderEvalPage } = await import(pathToFileURL(join(pkgRoot, 'lib/eval/render.mjs')).href);
   const { ProjectorPool } = await import(pathToFileURL(join(pkgRoot, 'lib/eval/overview/fast-projector.mjs')).href);
+  const prompts = await import(pathToFileURL(join(pkgRoot, 'lib/tools/diagnostic-prompts.js')).href);
+  assert.ok(prompts && Object.keys(prompts).length > 0);
 
-  // Verify SQLite WAL index operates cleanly from the isolated tarball
+  // Verify SQLite WAL index + Turn BM25F/Facet search operates cleanly from the isolated tarball
   const dbPath = join(scratch, 'isolated-eval.sqlite');
   const idx = new OverviewSqliteIndex(dbPath, 'dist-check-v1');
   try {
@@ -161,53 +175,50 @@ async function verifyDshAnalysisView(scratch) {
   const html = renderEvalPage({}, { mode: 'portable', diagnosis: { session: 'dist-check' } });
   assert.match(html, /id="eval-data"/);
 
-  // Verify Worker thread (projector-worker.mjs) spawns and projects a synthetic v4 zstd session cleanly from the isolated tarball
+  // Verify Worker thread (projector-worker.mjs) spawns and projects both overview AND searchDoc from the isolated tarball
   if (typeof zlib.zstdCompressSync === 'function') {
     const zstdFile = join(scratch, 'session.v4.jsonl.zstd');
     const t0 = 1_766_000_000_000;
     const rows = [
       { type: 'session', version: 4, id: 'dist-sess-1', createdAt: t0, cwd: '/demo', agentPreset: 'standard', isSeeded: false, delegationDepth: 0 },
       { seq: 0, type: 'turn/start', time: t0, data: { turn: 1 } },
-      { seq: 1, type: 'step/start', time: t0 + 10, data: { turn: 1, step: 1 } },
-      { seq: 2, type: 'assistant/message', time: t0 + 20, data: { turn: 1, step: 1, message: { role: 'assistant', source: { kind: 'model', provider: 'p', model: 'm' }, content: [{ type: 'text', text: 'ok' }] }, usage: { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5 } } },
-      { seq: 3, type: 'step/end', time: t0 + 30, data: { turn: 1, step: 1 } },
-      { seq: 4, type: 'turn/end', time: t0 + 40, data: { turn: 1, reason: { kind: 'completed' } } },
+      { seq: 1, type: 'user/message', time: t0 + 5, data: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'Fix sqlite-index.mjs lock error' }] } },
+      { seq: 2, type: 'step/start', time: t0 + 10, data: { turn: 1, step: 1 } },
+      { seq: 3, type: 'assistant/message', time: t0 + 20, data: { turn: 1, step: 1, message: { role: 'assistant', source: { kind: 'model', provider: 'p', model: 'm' }, content: [{ type: 'text', text: 'Resolved sqlite lock' }] }, usage: { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5 } } },
+      { seq: 4, type: 'step/end', time: t0 + 30, data: { turn: 1, step: 1 } },
+      { seq: 5, type: 'turn/end', time: t0 + 40, data: { turn: 1, reason: { kind: 'completed' } } },
     ];
     writeFileSync(zstdFile, zlib.zstdCompressSync(Buffer.from(rows.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')));
     const pool = new ProjectorPool({ workers: 1, includePresetContext: false, cr: null });
+    const searchIdx = new OverviewSqliteIndex(join(scratch, 'isolated-search.sqlite'), 'dist-search-v1');
     try {
       const res = await pool.run({ filePath: zstdFile, id: 'dist-sess-1', cwd: '/demo', sizeBytes: 1024 });
-      assert.equal(res.overview?.cut, 4);
+      assert.equal(res.overview?.cut, 5);
       assert.equal(res.overview?.turns?.length, 1);
+      assert.equal(res.searchDoc?.turns?.length, 1);
+      await searchIdx.putEntry({ id: 'dist-sess-1', cwd: '/demo', revision: 'rev-1', data: res.overview, models: res.models, searchDoc: res.searchDoc });
+      const found = searchIdx.searchTurns({ query: 'sqlite-index.mjs lock', cwd: '/demo' });
+      assert.equal(found.items.length, 1);
+      assert.equal(found.items[0].session, 'dist-sess-1');
+      assert.equal(found.items[0].turnOutcome, 'completed');
     } finally {
+      searchIdx.close();
       await pool.dispose();
     }
   }
 
-  // Verify entrypoints load when host @deepseek-ai/* deps are present
+  // Verify unified Host entry mounts BOTH Web routes AND Forensics tools when host @deepseek-ai/* deps are present
   if (hasDshDeps) {
-    const entry = await import(pathToFileURL(join(pkgRoot, 'lib/index.js')).href);
+    const entry = await import(pathToFileURL(join(pkgRoot, 'lib/dsh-entry.js')).href);
+    assert.equal(entry.name, 'dsh-trajectory-tree');
     assert.equal(typeof entry.apply, 'function');
+    assert.ok(entry.Config);
+    const toolsEntry = await import(pathToFileURL(join(pkgRoot, 'lib/tools/index.js')).href);
+    assert.equal(typeof toolsEntry.apply, 'function');
     const ws = await import(pathToFileURL(join(pkgRoot, 'lib/eval/workspace-service.mjs')).href);
     assert.equal(typeof ws.EvalWorkspaceService, 'function');
   }
-  console.log(`PASS dist[dsh-analysis-view]: ${tgzName} (${jsCount} JS modules, isolated SQLite + Eval + Worker OK)`);
-}
-
-async function verifyDshTrajectoryTools(scratch) {
-  const { pkgRoot, tgzName } = packAndExtract(join(REPO, 'plugin/trajectory-tools'), scratch);
-  const pkg = assertManifestTargets(pkgRoot);
-  const jsCount = auditRelativeImports(pkgRoot);
-  for (const required of ['report/WRITING.md', 'skills/trace-analysis/SKILL.md', 'skills/trajectory-query/SKILL.md']) {
-    assert.ok(existsSync(join(pkgRoot, required)), `${pkg.name}: packed tarball missing ${required}`);
-  }
-  const prompts = await import(pathToFileURL(join(pkgRoot, 'lib/diagnostic-prompts.js')).href);
-  assert.ok(prompts && Object.keys(prompts).length > 0);
-  if (existsSync(join(dirname(pkgRoot), 'node_modules', '@deepseek-ai'))) {
-    const main = await import(pathToFileURL(join(pkgRoot, 'lib/index.js')).href);
-    assert.equal(typeof main.apply, 'function');
-  }
-  console.log(`PASS dist[dsh-trajectory-tools]: ${tgzName} (${jsCount} JS modules, isolated exports OK)`);
+  console.log(`PASS dist[dsh-trajectory-tree]: ${tgzName} (${jsCount} JS modules, isolated Web + Tools + SQLite BM25F + Worker OK)`);
 }
 
 async function verifyAntigravityInstall(scratch) {
@@ -276,7 +287,7 @@ async function verifyPortableBundles(scratch) {
     cpSync(builtDir, isolatedDir, { recursive: true });
     const jsCount = auditRelativeImports(isolatedDir);
     runChecked(process.execPath, [join(isolatedDir, 'scripts/trajectory-view.mjs'), '--help'], { cwd: isolatedDir });
-    const { renderEvalPage } = await import(pathToFileURL(join(isolatedDir, 'plugin/analysis-view/lib/eval/render.mjs')).href);
+    const { renderEvalPage } = await import(pathToFileURL(join(isolatedDir, 'plugin/dsh/lib/eval/render.mjs')).href);
     const html = renderEvalPage({}, { mode: 'portable', diagnosis: { session: `dist-${host}` } });
     assert.match(html, /id="eval-data"/);
     console.log(`PASS dist[portable:${host}]: isolated bundle (${jsCount} JS modules, CLI + Eval OK)`);
@@ -286,8 +297,7 @@ async function verifyPortableBundles(scratch) {
 const scratch = mkdtempSync(join(tmpdir(), 'tt-dist-verify-'));
 try {
   runChecked(process.execPath, [join(REPO, 'scripts/verify-dsh-git-install.mjs'), '--check'], { cwd: REPO });
-  await verifyDshAnalysisView(scratch);
-  await verifyDshTrajectoryTools(scratch);
+  await verifyDshUnified(scratch);
   await verifyAntigravityInstall(scratch);
   await verifyPortableBundles(scratch);
   console.log('ALL DISTRIBUTION CHANNELS VERIFIED IN CLEAN-ROOM ISOLATION.');

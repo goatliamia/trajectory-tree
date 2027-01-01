@@ -26,7 +26,7 @@ const hosts={
  pi:{base:'plugin/portable-tools/skills',prefix:'../../../../'},
  claude:{base:'plugin/claude/skills',prefix:'../../../../'},
  antigravity:{base:'plugin/antigravity/skills',prefix:'../../../../'},
- dsh:{base:'plugin/trajectory-tools/skills',prefix:'../../',dsh:true},
+ dsh:{base:'plugin/dsh/skills',prefix:'../../',dsh:true},
  'dsh-project':{base:'.dsh/skills',prefix:'../../../',dsh:true},
 };
 const hostLabels={codex:'Codex',pi:'Pi',claude:'Claude Code',antigravity:'Antigravity'};
@@ -80,6 +80,6 @@ const antigravityCtxSkill = [
  '',
 ].join('\n');
 emit('plugin/antigravity/skills/ctx/SKILL.md', antigravityCtxSkill);
-emit('plugin/trajectory-tools/skills/catalog.json',JSON.stringify({query:QUERY_SKILL,diagnostics:DIAGNOSIS_SKILLS},null,2)+'\n');
-emit('plugin/trajectory-tools/report/WRITING.md',readFileSync(new URL('../report/WRITING.md',import.meta.url),'utf8'));
+emit('plugin/dsh/skills/catalog.json',JSON.stringify({query:QUERY_SKILL,diagnostics:DIAGNOSIS_SKILLS},null,2)+'\n');
+emit('plugin/dsh/report/WRITING.md',readFileSync(new URL('../report/WRITING.md',import.meta.url),'utf8'));
 if(check&&changed)process.exitCode=1;

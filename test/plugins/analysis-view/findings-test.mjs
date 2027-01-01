@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {projectFindingCalls,summarizeFindings,findingsRuntime} from '../../../plugin/analysis-view/lib/eval/findings.mjs';
+import {projectFindingCalls,summarizeFindings,findingsRuntime} from '../../../plugin/dsh/lib/eval/findings.mjs';
 import {datasetFromNative,datasetAtCut} from '../../../plugin/portable-tools/sources.mjs';
 import {PortableService} from '../../../plugin/portable-tools/service.mjs';
 import {projectPortableOverview} from '../../../view/overview.mjs';
-import {createOverviewModels} from '../../../plugin/analysis-view/lib/eval/overview/shared.mjs';
-import {renderOverviewPage} from '../../../plugin/analysis-view/lib/eval/overview/render.mjs';
+import {createOverviewModels} from '../../../plugin/dsh/lib/eval/overview/shared.mjs';
+import {renderOverviewPage} from '../../../plugin/dsh/lib/eval/overview/render.mjs';
 
 test('native diagnosis fills only a bound source draft and works without a navigation prop',()=>{
-  const client=readFileSync(new URL('../../../plugin/analysis-view/lib/client.js',import.meta.url),'utf8');
+  const client=readFileSync(new URL('../../../plugin/dsh/lib/client.js',import.meta.url),'utf8');
   const start=client.indexOf('    function receiveDiagnosisDraft('),end=client.indexOf('    function useDiagnosisDraft(',start);
   assert.ok(start>=0&&end>start);
   const calls=[],acks=[],navigations=[],origin='http://localhost:3080';
@@ -78,7 +78,7 @@ test('browser and server group exactly the same source populations',()=>{
 test('single-session diagnosis drafts carry the selected rule and its review factors',()=>{
   const row={seq:2,result:3,turn:1,tool:'pwsh',status:'error',code:'COMMAND_NOT_FOUND',certainty:'confirmed',source:{host:'dsh',session:'one',cut:5}};
   const group=summarizeFindings([row]).groups[0],before=JSON.stringify(group);
-  const context=vm.createContext({});vm.runInContext(readFileSync(new URL('../../../plugin/analysis-view/lib/eval/findings.js',import.meta.url),'utf8'),context);
+  const context=vm.createContext({});vm.runInContext(readFileSync(new URL('../../../plugin/dsh/lib/eval/findings.js',import.meta.url),'utf8'),context);
   const selected=context.__trajectoryFindingSelection(group,'capability');
   const rule=group.signals.find(signal=>signal.direction==='capability');
   assert.ok(selected.facts.some(fact=>fact.includes(rule.rule)&&fact.includes(rule.summary)));

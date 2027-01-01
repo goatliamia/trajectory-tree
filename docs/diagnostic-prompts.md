@@ -24,4 +24,4 @@
 - [报告写作](../report/WRITING.md)
 - [HTML 组件](../report/AUTHORING.md)
 
-Codex、Pi、Claude Code 和 DSH 的 skill 由这些源文件生成。`dsh-trajectory-tools/prompts` 保留一键入口请求文本。
+Codex、Pi、Claude Code 和 DSH 的 skill 由这些源文件生成。`dsh-trajectory-tree/prompts` 保留一键入口请求文本。

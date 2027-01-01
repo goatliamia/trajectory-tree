@@ -9,8 +9,8 @@ import { i18nModuleSource } from '../lib/i18n.mjs';
 import { compileUiLiterals } from './ui-literals.mjs';
 
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
-const out = join(root, 'plugin/analysis-view/lib/eval/workspace');
-const native = join(root, 'plugin/analysis-view/lib');
+const out = join(root, 'plugin/dsh/lib/eval/workspace');
+const native = join(root, 'plugin/dsh/lib');
 const check = process.argv.includes('--check'), seen = new Set(), records = [];
 let changed = false;
 

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { commandBatchLimit } from '../analyzers/cr-pwsh.mjs';
 import { normalizeLocale } from '../lib/i18n.mjs';
-import { inlineTraceFonts } from '../plugin/analysis-view/lib/trace/fonts.mjs';
+import { inlineTraceFonts } from '../plugin/dsh/lib/trace/fonts.mjs';
 import { commandPageCut, commandReport } from '../analyzers/command-diagnosis.mjs';
 import { datasetAtCut, loadPortableSource } from '../analyzers/portable-sources.mjs';
 

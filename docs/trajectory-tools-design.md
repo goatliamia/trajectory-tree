@@ -1,6 +1,6 @@
 # 查询与诊断取证设计
 
-本文件集中记录实现口径、分析方法、优化方案与开发约束。安装、参数和调用示例见 [查询工具使用说明](../plugin/trajectory-tools/README.md)。
+本文件集中记录实现口径、分析方法、优化方案与开发约束。安装、参数和调用示例见 [查询工具使用说明](../plugin/dsh/README.md)。
 
 ## 诊断取证与常驻工具定义
 
@@ -95,9 +95,9 @@ export function apply(ctx, config = {}) {      // 不是 apply(ctx)
 - `scripts/sync-inspect-models.mjs`：同步路径页的原生事件与工具语义模型；`--check` 检查漂移。
 
 ```text
-node plugin/trajectory-tools/self-test.mjs
-node plugin/trajectory-tools/inspect-test.mjs
-node plugin/trajectory-tools/diagnosis-test.mjs
+node plugin/dsh/self-test.mjs
+node plugin/dsh/inspect-test.mjs
+node plugin/dsh/diagnosis-test.mjs
 node scripts/sync-diagnostic-prompts.mjs --check
 node scripts/sync-inspect-models.mjs --check
 ```

@@ -1,6 +1,6 @@
 # 分析面板与路径页设计
 
-本文件记录内部实现、数据流、资源边界及维护约束。功能、安装和访问方式见 [分析面板使用说明](../plugin/analysis-view/README.md)。
+本文件记录内部实现、数据流、资源边界及维护约束。功能、安装和访问方式见 [分析面板使用说明](../plugin/dsh/README.md)。
 
 ## 现有解读入口
 
@@ -116,18 +116,18 @@ node docs/../view/trace/selection-perf-test.mjs
 node docs/../view/trace/geist-interaction-test.mjs
 ```
 
-修改页面应编辑 `docs/demo/layout-review` 的源文件，再执行构建与 port 脚本；不要直接改生成的 `plugin/analysis-view/lib/trace/page.html` 或 `page.js`。
+修改页面应编辑 `docs/demo/layout-review` 的源文件，再执行构建与 port 脚本；不要直接改生成的 `plugin/dsh/lib/trace/page.html` 或 `page.js`。
 
 ```text
 node scripts/build-preserved-demo.mjs
 node scripts/build-geist-demo.mjs
 node scripts/port-geist-page.mjs
 node scripts/sync-inspect-models.mjs
-node plugin/analysis-view/self-test.mjs
-node plugin/analysis-view/stages-test.mjs
-node plugin/analysis-view/resources-test.mjs
-node plugin/analysis-view/perf-test.mjs
-node plugin/analysis-view/operations-test.mjs
+node plugin/dsh/self-test.mjs
+node plugin/dsh/stages-test.mjs
+node plugin/dsh/resources-test.mjs
+node plugin/dsh/perf-test.mjs
+node plugin/dsh/operations-test.mjs
 node analyzers/shape-law.mjs
 ```
 

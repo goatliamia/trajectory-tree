@@ -9,7 +9,7 @@ import { datasetAtCut, datasetFromNative } from './sources.mjs';
 import { PortableService } from './service.mjs';
 import { executeTool } from './tools.mjs';
 import { commandPageCut, commandReport, executeCommandTool } from './command-diagnosis.mjs';
-import { attributeToolFailure } from '../trajectory-tools/lib/tool-attribution.js';
+import { attributeToolFailure } from '../dsh/lib/tools/tool-attribution.js';
 
 const input = createPiSample({ version: '1.4.0', revision: 'fixture' });
 const missingAssistantContent = structuredClone(input);

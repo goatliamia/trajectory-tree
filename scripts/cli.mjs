@@ -428,7 +428,7 @@ export function buildInstallPlan(target, { repoRoot = REPO_ROOT, dest } = {}) {
       steps.push({ host, label: 'Install Antigravity sidebar plugin', command: process.execPath, args, cwd: repoRoot });
       notes.push('Antigravity: refresh plugins and open Trajectory Tree from the `+` menu');
     } else if (host === 'dsh') {
-      notes.push('DSH: run `dsh plugin --profile web add "https://github.com/goatliamia/trajectory-tree#path:/plugin/trajectory-tools" "https://github.com/goatliamia/trajectory-tree#path:/plugin/analysis-view"` (or `npm pack` both local plugin directories)');
+      notes.push('DSH: run `dsh plugin --profile web add "https://github.com/goatliamia/trajectory-tree#path:/plugin/dsh"` (or `npm pack ./plugin/dsh`)');
     }
   }
 

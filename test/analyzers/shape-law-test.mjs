@@ -22,14 +22,14 @@ import {
   ROLES,
   incident,
   shapeErrors,
-} from '../../plugin/analysis-view/lib/incident-shape.js';
+} from '../../plugin/dsh/lib/incident-shape.js';
 import { incidents as offlineIncidents } from '../../analyzers/incidents.mjs';
-import { computeIncidents } from '../../plugin/analysis-view/lib/index.js';
+import { computeIncidents } from '../../plugin/dsh/lib/index.js';
 import { loadSession } from '../../analyzers/load-session.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '../..');
-const DECLARATION_FILE = 'plugin/analysis-view/lib/incident-shape.js';
+const DECLARATION_FILE = 'plugin/dsh/lib/incident-shape.js';
 const FIXTURE = join(REPO, 'analyzers', 'fixtures', 'incidents-shape.json');
 // 真实会话的缩减流**不进仓库**:里面是真实工具参数与路径。它只在本地冻结与比对,缺失就跳过。
 const FIXTURE_REAL = join(REPO, 'analyzers', 'fixtures', 'incidents-shape.real.json');
@@ -303,7 +303,7 @@ function walk(dir, filter, out = []) {
 function detectCarriers(root) {
   const files = [
     ...walk(join(root, 'analyzers'), (p) => p.endsWith('.mjs')),
-    ...walk(join(root, 'plugin'), (p) => p.endsWith('.js') && p.includes('analysis-view')),
+    ...walk(join(root, 'plugin'), (p) => p.endsWith('.js') && (p.includes('plugin/dsh/') || p.includes('plugin\\dsh\\'))),
     ...walk(join(root, 'experiments', 'reports'), (p) => p.endsWith('.facts.json')),
   ];
   const hits = [];
@@ -494,8 +494,8 @@ function main() {
 
 /** 11 种合理错法:每一种都必须被某条法则抓到。全部以"变异后的输入"表达,不改磁盘。 */
 function mutateCases() {
-  const clientSource = readFileSync(join(REPO, 'plugin/analysis-view/lib/client.js'), 'utf8');
-  const clientEntry = [{ file: 'plugin/analysis-view/lib/client.js', role: 'consumer+source', shape: 'wire+chips', via: 'literal' }];
+  const clientSource = readFileSync(join(REPO, 'plugin/dsh/lib/client.js'), 'utf8');
+  const clientEntry = [{ file: 'plugin/dsh/lib/client.js', role: 'consumer+source', shape: 'wire+chips', via: 'literal' }];
   const keysWithout = (name) => INCIDENT_KEYS.filter((key) => key !== name);
   const keysSwapped = () => {
     const list = INCIDENT_KEYS.slice();

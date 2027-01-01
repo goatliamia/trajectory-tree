@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { buildTracePayload } from '../../../plugin/analysis-view/lib/trace-build.js';
-import { traceContext } from '../../../plugin/analysis-view/lib/trace-context.js';
-import { collectToolResults, toolResultLabel, toolResultEndpoint } from '../../../plugin/analysis-view/lib/trace/models/tool-result-model.mjs';
+import { buildTracePayload } from '../../../plugin/dsh/lib/trace-build.js';
+import { traceContext } from '../../../plugin/dsh/lib/trace-context.js';
+import { collectToolResults, toolResultLabel, toolResultEndpoint } from '../../../plugin/dsh/lib/trace/models/tool-result-model.mjs';
 import { describeOperation, familyOf } from '../../../lib/tool-operation-model.mjs';
 
 const text = text => [{ type: 'text', text }];

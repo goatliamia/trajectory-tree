@@ -15,7 +15,7 @@ Skill 抽屉以 Skill 为主体，汇总全部预设的现有使用记录；按 
 | 插件包 | 官方 `PluginManager.readBundles` 清单与保护信息；`dsh-plugin-manager/operations.saveManifest` 写原生 bundle 选择 | `web` profile 全局。保留依赖、安装包和用户数据；拒绝停用官方 `management-required` 包。重新启用执行官方平台与版本兼容检查，按官方规则追加选择顺序。 |
 | 有独立开关的工具 | 官方工具 Config：文件工具 `read/readImage/write/edit/applyPatch`，网页工具 `search/fetch` | 通过 DSH 的 `cordis.patch.yml` 配置所选 provider。预设内工具只改该预设；宿主工具影响所有预设。 |
 | 无独立开关的工具 | 提供插件的原生 `disabled` 字段 | 确认页列出同 provider 的工具，明确也会影响 provider 的其他能力。不会伪造单工具开关。 |
-| 本地与安装包内 Skill | 所选预设内挂载 [skill-policy.js](../plugin/analysis-view/lib/skill-policy.js)，通过官方 `skills.registerProvider()` 提供同名的不可调用覆盖 | 同时关闭模型和用户调用；只影响所选预设。Skill 原文件、个人目录及其他预设不变。恢复时移除此名称的覆盖；列表为空时移除整个策略 entry。 |
+| 本地与安装包内 Skill | 所选预设内挂载 [skill-policy.js](../plugin/dsh/lib/skill-policy.js)，通过官方 `skills.registerProvider()` 提供同名的不可调用覆盖 | 同时关闭模型和用户调用；只影响所选预设。Skill 原文件、个人目录及其他预设不变。恢复时移除此名称的覆盖；列表为空时移除整个策略 entry。 |
 
 独立 Demo 没有 DSH 原生 `ctx.pluginManager` 的运行时连接，使用原生配置格式和官方文件操作。**它报告「配置已保存，运行状态待核对」**。DSH 可能通过 HMR 自动应用；无 HMR 或旧预设 generation 仍被会话持有时，需要重启或新建相关会话。不能以文件写入成功推断已经停用运行时能力。
 

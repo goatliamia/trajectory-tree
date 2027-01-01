@@ -2648,7 +2648,7 @@ function fileChangeHistory(operations, path) {
       'tool-jobs': ui('后台任务通知'), 'tool-registry': ui('工具清单变更说明'),
       'agent-message': ui('其他 Agent 的消息'), 'subagent-settled': ui('子任务结束通知'),
       goal: ui('任务目标'), 'compact-checkpoint': ui('压缩后继续对话的说明'), 'user-approval': ui('审批结果'),
-      'plugin:dsh-runtime-seam': ui('运行环境插件补充'), 'plugin:dsh-trajectory-tools': ui('轨迹工具插件补充'),
+      'plugin:dsh-runtime-seam': ui('运行环境插件补充'), 'plugin:dsh-trajectory-tree': ui('轨迹树插件补充'), 'plugin:dsh-trajectory-tools': ui('轨迹工具插件补充'),
     };
     const ordered = [...CONTEXT_CATEGORIES].sort((a, b) => (b.key === selected) - (a.key === selected));
     let html = ordered.map(c => '<div class="review-source-definition"><strong><i style="background:' + c.color + '"></i>' + c.label + '</strong><p>' + definitions[c.key] + '</p></div>').join('');

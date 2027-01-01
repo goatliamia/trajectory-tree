@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "轨迹树",
+    "description": "轨迹树、Eval 面板与模型取证工具：沿会话轨迹核对耗时、用量、文件与报错，并支持按工作区权限检索历史对话。",
+    "detail": "locale/detail.zh.md"
+  }
+}

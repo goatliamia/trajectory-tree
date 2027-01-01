@@ -1,8 +1,8 @@
 import { inspectData, VIEWS } from './analysis.mjs';
 import { datasetAtCut, hash, recordText } from './sources.mjs';
 import { portableReportData } from './report-data.mjs';
-import { reportPage } from '../trajectory-tools/lib/report-data.js';
-import { validateIoOutcome } from '../trajectory-tools/lib/io-outcome.js';
+import { reportPage } from '../dsh/lib/tools/report-data.js';
+import { validateIoOutcome } from '../dsh/lib/tools/io-outcome.js';
 
 const queryKeys = ['view', 'turns', 'focus', 'groupBy', 'sort', 'includeSelf', 'query', 'format', 'samples', 'outcome', 'seqs', 'cut'];
 const pick = args => Object.fromEntries(queryKeys.filter(k => args[k] !== undefined).map(k => [k, args[k]]));

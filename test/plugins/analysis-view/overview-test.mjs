@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { apply } from '../../../plugin/analysis-view/lib/index.js';
-import { OverviewService } from '../../../plugin/analysis-view/lib/eval/overview/service.mjs';
-import { TraceQueue } from '../../../plugin/analysis-view/lib/trace-resources.js';
+import { apply } from '../../../plugin/dsh/lib/index.js';
+import { OverviewService } from '../../../plugin/dsh/lib/eval/overview/service.mjs';
+import { TraceQueue } from '../../../plugin/dsh/lib/trace-resources.js';
 
 const route = { provider: 'fixture', model: 'flash' };
 const event = (seq, type, data) => ({ seq, type, time: 1_700_000_000_000 + seq * 100, data });

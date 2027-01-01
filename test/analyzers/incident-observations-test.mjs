@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {computeIncidents} from '../../plugin/analysis-view/lib/incident-facts.js';
-import {buildDigest,buildEvidence,interpret} from '../../plugin/analysis-view/lib/index.js';
+import {computeIncidents} from '../../plugin/dsh/lib/incident-facts.js';
+import {buildDigest,buildEvidence,interpret} from '../../plugin/dsh/lib/index.js';
 import {incidents} from '../../analyzers/incidents.mjs';
 
 const event=(type,seq,data={})=>({type,seq,time:seq,data});

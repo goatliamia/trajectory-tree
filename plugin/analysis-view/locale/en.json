@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "Trajectory Tree",
-    "description": "Follow tools, files and context through a conversation. Compare timing, usage and errors in Eval.",
-    "detail": "locale/detail.en.md"
-  }
-}

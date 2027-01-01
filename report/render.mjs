@@ -3,14 +3,14 @@ import { assembleMarkdown } from './markdown.mjs';
 import { visualTokenCss } from '../design/tokens.mjs';
 import {composeReport} from './layout.mjs';
 import { i18nRuntime, normalizeLocale, withUiLocale, ui } from '../lib/i18n.mjs';
-import { geistLicenseNotice } from '../plugin/analysis-view/lib/trace/fonts.mjs';
+import { geistLicenseNotice } from '../plugin/dsh/lib/trace/fonts.mjs';
 
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const code=source=>source.replace(/^import .*;\s*$/gm,'').replace(/^export \{.*\}.*;\s*$/gm,'').replaceAll('export function ','function ').replaceAll('export const ','const ');
 export function reportAssets() {
   const runtime=['../design/tokens.mjs','palette.mjs','assembly-model.mjs','flow.mjs','contract.mjs','../lib/context-trend-geometry.mjs','assembly.mjs','components.mjs'].map(name=>code(read(name))).join('\n')+'\n'+read('runtime.js');
   let css=visualTokenCss()+read('../design/primitives.css')+read('base.css')+read('style.css')+read('assembly.css')+read('layout.css');
-  for(const name of ['Geist-Variable.woff2','GeistMono-Variable.woff2'])css=css.replace('/fonts/'+name,'data:font/woff2;base64,'+readFileSync(new URL('../plugin/analysis-view/lib/trace/fonts/'+name,import.meta.url)).toString('base64'));
+  for(const name of ['Geist-Variable.woff2','GeistMono-Variable.woff2'])css=css.replace('/fonts/'+name,'data:font/woff2;base64,'+readFileSync(new URL('../plugin/dsh/lib/trace/fonts/'+name,import.meta.url)).toString('base64'));
   return { css,runtime };
 }
 export function renderReport({ markdown, datasets, figures, compile, template='article', title, locale }) {

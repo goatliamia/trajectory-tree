@@ -1,11 +1,11 @@
 // Package the same native-event projection used by the path view. No metric fork.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
-const out = 'plugin/trajectory-tools/lib/inspect-models';
+const out = 'plugin/dsh/lib/tools/inspect-models';
 mkdirSync(out, { recursive: true });
 
 for (const [source, name] of [
-  ['plugin/analysis-view/lib/trace/trace-build.js', 'session.js'],
+  ['plugin/dsh/lib/trace/trace-build.js', 'session.js'],
   ['lib/cache-efficiency.mjs', 'cache-efficiency.js'],
   ['lib/tool-operation-model.mjs', 'operations.mjs'],
   ['lib/tool-attribution.mjs', 'tool-attribution.mjs'],

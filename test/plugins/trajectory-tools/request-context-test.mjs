@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCurrentContext, buildRecordedModelTiming, buildRequestContext, readCurrentContext, readRequestContext } from '../../../plugin/trajectory-tools/lib/request-context.js';
+import { buildCurrentContext, buildRecordedModelTiming, buildRequestContext, readCurrentContext, readRequestContext } from '../../../plugin/dsh/lib/tools/request-context.js';
 
 const rows = [];
 function event(type, data, surfaceOp) {

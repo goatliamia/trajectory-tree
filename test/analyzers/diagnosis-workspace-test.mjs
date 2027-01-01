@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {diagnosisWorkspace} from '../../analyzers/diagnosis-workspace.mjs';
 import {buildDiagnosisDraft} from '../../view/workspace/diagnosis-review.js';
-import {renderDiagnosisWorkspace} from '../../plugin/analysis-view/lib/eval/workspace/ui/diagnosis-workspace.js';
+import {renderDiagnosisWorkspace} from '../../plugin/dsh/lib/eval/workspace/ui/diagnosis-workspace.js';
 
 const at=Date.parse('2026-11-16T10:00:00+08:00');
 function fixture(){return {latest:at,failures:[],projects:[{name:'one'}],models:[{name:'model-a',provider:'host'},{name:'model-b',provider:'host'}],categories:[],sessions:[

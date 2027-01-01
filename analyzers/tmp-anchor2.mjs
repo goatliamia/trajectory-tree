@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const file = 'plugin/analysis-view/lib/trace/page.js';
+const file = 'plugin/dsh/lib/trace/page.js';
 let s = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 
 const oldRestore = `    if(anchor){const p=overviewProjection,l=p.layout[anchor.index];viewport.scrollLeft=l.x+anchor.offset*p.factor-position;}`;

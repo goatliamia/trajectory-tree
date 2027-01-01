@@ -1,0 +1,75 @@
+{
+  "name": "dsh-trajectory-tree",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Trajectory Tree, Eval, conversation search, and model-facing diagnostic forensics tools for DSH.",
+  "main": "lib/dsh-entry.js",
+  "scripts": {
+    "prepack": "node ../../scripts/sync-view-assets.mjs"
+  },
+  "exports": {
+    ".": "./lib/dsh-entry.js",
+    "./client": "./lib/client.js",
+    "./tools": "./lib/tools/index.js",
+    "./prompts": "./lib/tools/diagnostic-prompts.js",
+    "./skill-policy": "./lib/skill-policy.js",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "skills",
+    "report/WRITING.md",
+    "locale/*.json",
+    "locale/*.md",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/dsh-session": "*",
+    "@deepseek-ai/dsh-token-meter": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": { "optional": true },
+    "@deepseek-ai/dsh-session": { "optional": true },
+    "@deepseek-ai/dsh-token-meter": { "optional": true }
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "trajectory-tree",
+    "eval",
+    "session",
+    "forensics"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goatliamia/trajectory-tree.git"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  },
+  "license": "MIT"
+}

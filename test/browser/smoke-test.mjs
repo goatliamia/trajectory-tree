@@ -9,23 +9,23 @@ import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
 import { createPiSample } from '../../analyzers/pi-sample.mjs';
 import { adaptPiSession } from '../../analyzers/pi-adapter.mjs';
-import { renderTracePage } from '../../plugin/analysis-view/lib/index.js';
+import { renderTracePage } from '../../plugin/dsh/lib/index.js';
 import { generateTraceView } from '../../view/generate.mjs';
 import { datasetFromNative } from '../../plugin/portable-tools/sources.mjs';
 import { writeHostEvalPage, portableRuntime } from '../../view/eval.mjs';
 import { generateCommandView } from '../../view/commands.mjs';
-import { buildEvalData } from '../../plugin/analysis-view/lib/eval/data.mjs';
-import { createOverviewModels } from '../../plugin/analysis-view/lib/eval/overview/shared.mjs';
+import { buildEvalData } from '../../plugin/dsh/lib/eval/data.mjs';
+import { createOverviewModels } from '../../plugin/dsh/lib/eval/overview/shared.mjs';
 import { projectPortableOverview } from '../../view/overview.mjs';
 import { evaluationReportTables } from '../../report/evaluation.mjs';
 import { renderReport } from '../../report/render.mjs';
-import { buildTracePayload } from '../../plugin/analysis-view/lib/trace-build.js';
-import { createRuntimeMetrics } from '../../plugin/analysis-view/lib/eval-evidence.js';
-import { diagnosisSource } from '../../plugin/analysis-view/lib/eval/data.mjs';
-import { renderEvalPage } from '../../plugin/analysis-view/lib/eval/render.mjs';
-import { renderOverviewPage } from '../../plugin/analysis-view/lib/eval/overview/render.mjs';
-import { projectOverviewSession } from '../../plugin/analysis-view/lib/eval/overview/data.mjs';
-import { overviewCategories } from '../../plugin/analysis-view/lib/eval/overview/shared.mjs';
+import { buildTracePayload } from '../../plugin/dsh/lib/trace-build.js';
+import { createRuntimeMetrics } from '../../plugin/dsh/lib/eval-evidence.js';
+import { diagnosisSource } from '../../plugin/dsh/lib/eval/data.mjs';
+import { renderEvalPage } from '../../plugin/dsh/lib/eval/render.mjs';
+import { renderOverviewPage } from '../../plugin/dsh/lib/eval/overview/render.mjs';
+import { projectOverviewSession } from '../../plugin/dsh/lib/eval/overview/data.mjs';
+import { overviewCategories } from '../../plugin/dsh/lib/eval/overview/shared.mjs';
 
 const goalText = 'Check <limits> & results';
 const secondGoalText = 'Review changed files';
@@ -59,7 +59,7 @@ before(async () => {
   ] };
   assets.set('/dsh', ['text/html; charset=utf-8', renderTracePage(dsh)]);
   for (const name of ['Geist-Variable.woff2', 'GeistMono-Variable.woff2']) {
-    const bytes = await readFile(new URL('../../plugin/analysis-view/lib/trace/fonts/' + name, import.meta.url));
+    const bytes = await readFile(new URL('../../plugin/dsh/lib/trace/fonts/' + name, import.meta.url));
     assets.set('/analysis-view/trace/fonts/' + name, ['font/woff2', bytes]);
   }
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { loadManagementSdk } from '../../analyzers/dsh-management-config.mjs';
-import * as policy from '../../plugin/analysis-view/lib/skill-policy.js';
+import * as policy from '../../plugin/dsh/lib/skill-policy.js';
 
 test('native Skill registry scopes, deny overlay and automatic inverse',async()=>{
   const api=await loadManagementSdk(),load=name=>import(pathToFileURL(api.sdk.resolve(name)).href);

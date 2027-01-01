@@ -2,11 +2,11 @@
 // child failures and unchanged Skill evidence. No live DSH server is required.
 import assert from "node:assert/strict";
 import http from "node:http";
-import { apply } from "../../../plugin/analysis-view/lib/index.js";
-import { TraceCache, traceSource, observationSource } from "../../../plugin/analysis-view/lib/trace-cache.js";
-import { buildTracePayload } from "../../../plugin/analysis-view/lib/trace-build.js";
-import { traceActors } from "../../../plugin/analysis-view/lib/trace-context.js";
-import { replaySkillEvidence } from "../../../plugin/analysis-view/lib/trace-skill-evidence.js";
+import { apply } from "../../../plugin/dsh/lib/index.js";
+import { TraceCache, traceSource, observationSource } from "../../../plugin/dsh/lib/trace-cache.js";
+import { buildTracePayload } from "../../../plugin/dsh/lib/trace-build.js";
+import { traceActors } from "../../../plugin/dsh/lib/trace-context.js";
+import { replaySkillEvidence } from "../../../plugin/dsh/lib/trace-skill-evidence.js";
 import { replaySkillEvidence as referenceReplay } from "../../../analyzers/dsh-skill-evidence.mjs";
 
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };

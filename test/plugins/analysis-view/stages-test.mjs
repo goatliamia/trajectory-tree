@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { apply } from '../../../plugin/analysis-view/lib/index.js';
-import { buildTracePayload } from '../../../plugin/analysis-view/lib/trace-build.js';
+import { apply } from '../../../plugin/dsh/lib/index.js';
+import { buildTracePayload } from '../../../plugin/dsh/lib/trace-build.js';
 
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const childGate = deferred(), childStarted = deferred();
@@ -98,7 +98,7 @@ try {
 
 // Exercise real bridge delivery ordering without a browser or a timing race.
 // In particular, an empty core must never erase official detail received first.
-const bridge = readFileSync(new URL('../../../plugin/analysis-view/lib/trace/dsh-bridge.js', import.meta.url), 'utf8');
+const bridge = readFileSync(new URL('../../../plugin/dsh/lib/trace/dsh-bridge.js', import.meta.url), 'utf8');
 for (const early of [true, false]) {
   const coreGate = deferred(), detailGate = deferred(), actorGate = deferred(), turnGate = deferred();
   const handlers = new Map(), frames = [], calls = [], announcements = [];
