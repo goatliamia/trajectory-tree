@@ -15,7 +15,19 @@
 .skill-method{font-size:11px;color:var(--tt-muted);line-height:1.85;padding:12px 14px;background:var(--tt-canvas);border:1px solid var(--tt-line);border-radius:6px;margin-top:14px}.skill-method summary{cursor:pointer;color:var(--tt-ink)}.skill-method p{margin:10px 0 0}
 
 #retained-frame.eval-frame-modal{position:fixed;inset:0;width:100vw;height:100dvh!important;z-index:100;background:transparent}.has-eval-modal{overflow:hidden}
-.history-progress{font-size:12px;color:var(--tt-text-secondary,#666);padding:10px 0;}
+.workspace-tab-bar{display:flex;align-items:center;justify-content:space-between;gap:8px 24px;border-bottom:1px solid var(--tt-line);margin-bottom:28px;flex-wrap:wrap}
+.workspace-tab-bar>.workspace-tabs{border-bottom:0;margin-bottom:0}
+.workspace-tab-bar>.workspace-tabs>button{margin-bottom:-1px}
+.history-progress{display:inline-flex;align-items:center;gap:7px;margin-left:auto;margin-bottom:9px;padding:3px 10px;border-radius:999px;border:1px solid var(--tt-line);background:var(--tt-canvas);color:var(--tt-muted);font-size:11px;line-height:1.45;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;cursor:default}
+.history-progress::before{content:'';width:6px;height:6px;border-radius:50%;flex:none;background:var(--tt-muted)}
+.history-progress[data-tone=notice]::before{background:var(--tt-warning)}
+.history-progress[data-tone=loading]{border-color:color-mix(in srgb,var(--tt-action) 28%,var(--tt-line));color:var(--tt-ink)}
+.history-progress[data-tone=loading]::before{background:var(--tt-action);animation:tt-progress-pulse 1.4s ease-in-out infinite}
+.history-progress[data-tone=error]{border-color:color-mix(in srgb,var(--tt-error) 35%,var(--tt-line));background:color-mix(in srgb,var(--tt-error) 6%,var(--tt-surface));color:var(--tt-error)}
+.history-progress[data-tone=error]::before{background:var(--tt-error)}
+@keyframes tt-progress-pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.history-progress[data-tone=loading]::before{animation:none}}
+@media(max-width:560px){.workspace-tab-bar{margin-bottom:22px}.history-progress{margin-left:0;margin-bottom:10px}}
 .native-eval .sidebar .brand,.native-eval .sidebar>.side-section:first-of-type,.native-eval .eval-nav{display:none;}
 .native-eval .sidebar{padding-top:24px;}
 .workspace select{max-width:230px;border:0;background:transparent;font:inherit;color:inherit;padding:5px 20px 5px 0;}

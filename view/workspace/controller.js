@@ -225,8 +225,13 @@ export function installController({$,state,categoryInfo,entity,documentBody,esc,
   }
   function showProgress(progress){
     let node=$('history-progress');if(!node){node=document.createElement('div');node.id='history-progress';node.className='history-progress';node.role='status';$('workspace-tabs').after(node);}
-    node.hidden=!progress?.loading&&!progress?.error&&!progress?.unread&&!progress?.omitted&&!progress?.configurationChecking&&!progress?.configurationError;
-    node.textContent=[progress?.configurationChecking?'正在核对配置':progress?.configurationError,progress?.error??(progress?.loading?'正在更新使用记录 · '+progress.done+' / '+progress.total:progress?.unread?progress.unread+' 个会话尚未读取，已保留其余结果':''),progress?.omitted?progress.omitted+' 个超出本次范围的会话未纳入':null].filter(Boolean).join(' · ');
+    const hasError=Boolean(progress?.error||progress?.configurationError),isLoading=Boolean(progress?.loading||progress?.configurationChecking),hasNotice=Boolean(progress?.unread||progress?.omitted);
+    node.hidden=!hasError&&!isLoading&&!hasNotice;
+    if(node.hidden){node.textContent='';node.removeAttribute('title');delete node.dataset.tone;return;}
+    node.dataset.tone=hasError?'error':isLoading?'loading':'notice';
+    const shortText=[progress?.configurationChecking?'正在核对配置':progress?.configurationError,progress?.error??(progress?.loading?'更新记录 '+progress.done+' / '+progress.total:progress?.unread?progress.unread+' 个会话未读取':''),progress?.omitted?progress.omitted+' 个超出范围':null].filter(Boolean).join(' · ');
+    const detailText=[progress?.configurationChecking?'正在核对配置':progress?.configurationError,progress?.error??(progress?.loading?'正在更新使用记录 · '+progress.done+' / '+progress.total:progress?.unread?progress.unread+' 个会话尚未读取，已保留其余结果（格式不兼容或暂不可读时跳过，不影响其余统计）':''),progress?.omitted?progress.omitted+' 个超出本次范围的会话未纳入':null].filter(Boolean).join(' · ');
+    node.textContent=shortText;node.title=detailText;
   }
   async function load(){
     const revision=++loadRevision;

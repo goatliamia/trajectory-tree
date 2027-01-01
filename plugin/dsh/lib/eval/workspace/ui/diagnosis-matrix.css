@@ -3,26 +3,27 @@
   --matrix-directions: repeat(4, minmax(130px, 1fr));
 }
 .disposition-plot-toolbar {
-  display: grid;
-  grid-template-columns: var(--matrix-label) minmax(0, 4fr);
-  gap: 16px;
-  margin: 2px 0 12px;
-  min-height: 40px;
+  display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--tt-line);
+  border-radius: 6px;
+  background: var(--tt-canvas);
   font-size: 12px;
 }
-.disposition-plot-toolbar > span { color: var(--tt-muted); }
-.disposition-plot-toolbar > div { display: flex; align-items: center; gap: 20px; min-width: 0; }
 .observation-control { display: flex; align-items: center; gap: 8px; color: var(--tt-muted); flex: none; }
 .observation-control > span { font-size: 11px; }
 .observation-control select {
   color: var(--tt-ink); background: var(--tt-surface); border: 1px solid var(--tt-line);
-  border-radius: 5px; font: 12px var(--tt-font-sans); padding: 7px 24px 7px 9px;
+  border-radius: 5px; font: 12px var(--tt-font-sans); padding: 5px 24px 5px 9px;
   cursor: pointer; max-width: 205px;
 }
 .observation-key { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 15px; font-size: 11px; color: var(--tt-muted); }
 .observation-key > span { font-size: 10px; }
-.observation-window-key { display: flex; align-items: center; flex: 1; min-width: 160px; max-width: 320px; }
+.observation-window-key { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 180px; max-width: 340px; }
 .observation-brush { width: 100%; min-width: 0; touch-action: none; user-select: none; cursor: crosshair; }
 .observation-window-key > small { font-size: 10px; color: var(--tt-muted); white-space: nowrap; }
 .observation-brush > svg { display: block; width: 100%; height: 22px; overflow: visible; }
@@ -37,14 +38,14 @@
   grid-template-columns: var(--matrix-label) var(--matrix-directions);
   gap: 8px;
 }
-.dw-unified .disposition-matrix-head { min-height: 89px; margin-bottom: 8px; align-items: end; }
-.dw-unified .disposition-axis-label { padding: 0 0 14px; font-size: 11px; }
+.dw-unified .disposition-matrix-head { min-height: 74px; margin-bottom: 8px; align-items: end; }
+.dw-unified .disposition-axis-label { padding: 0 0 13px; font-size: 11px; color: var(--tt-muted); }
 .dw-unified .disposition-direction-head, .dw-unified .disposition-cell { --direction-ink: color-mix(in srgb, var(--direction-color) 68%, var(--tt-ink)); }
-.dw-unified .disposition-direction-head { border-bottom: 1px solid var(--tt-line); padding: 4px 4px 13px; gap: 6px; }
+.dw-unified .disposition-direction-head { border-bottom: 1px solid var(--tt-line); padding: 4px 4px 12px; gap: 5px; }
 .dw-unified .disposition-direction-head > span { font-size: 12px; }
 .dw-unified .disposition-direction-head > strong { font-size: 22px; font-weight: 600; color: var(--direction-ink); }
 .disposition-direction-head > strong > em { font: 12px var(--tt-font-mono); font-style: normal; color: var(--tt-muted); }
-.dw-unified .disposition-direction-head .direction-open-label { font-size: 13px; line-height: 26px; color: var(--tt-muted); }
+.dw-unified .disposition-direction-head .direction-open-label { font: 500 20px/1.2 var(--tt-font-mono); color: color-mix(in srgb, var(--tt-muted) 65%, var(--tt-surface)); }
 .dw-unified .disposition-matrix-row { min-height: 92px; margin-bottom: 8px; }
 .dw-unified .disposition-label { gap: 7px; padding: 11px 12px 11px 0; }
 .dw-unified .disposition-label > strong { font-size: 13px; line-height: 1.5; }
@@ -107,14 +108,36 @@
 .dw-unified .outside-window > .disposition-label, .dw-unified .disposition-cell.empty-range .disposition-cell-action { opacity: .5; cursor: default; }
 .dw-unified .disposition-cell.empty-range { background: var(--tt-surface); color: var(--tt-muted); }
 .dw-unified .diagnosis-chart-note { margin-top: 16px; font-size: 11px; }
+.dw-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 24px 22px;
+  border: 1px solid var(--tt-line);
+  border-radius: 8px;
+  background: var(--tt-canvas);
+}
+.dw-empty-state > strong { font-size: 13px; font-weight: 500; color: var(--tt-ink); }
+.dw-empty-state > p { font-size: 12px; line-height: 1.7; color: var(--tt-muted); margin: 0; }
+.dw-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.dw-empty-action {
+  padding: 5px 11px;
+  border: 1px solid var(--tt-line);
+  border-radius: 5px;
+  background: var(--tt-surface);
+  color: var(--tt-ink);
+  font-size: 11px;
+  cursor: pointer;
+}
+.dw-empty-action:hover { border-color: var(--tt-action); color: var(--tt-action); }
 @media (max-width: 950px) {
   .dw-unified { --matrix-label: minmax(180px, 1fr); --matrix-directions: repeat(4, minmax(125px, 1fr)); }
-  .disposition-plot-toolbar > div { gap: 12px; flex-wrap: wrap; }
+  .disposition-plot-toolbar { gap: 8px 14px; }
   .observation-key { font-size: 10px; gap: 6px; }
 }
 @media (max-width: 650px) {
-  .disposition-plot-toolbar { grid-template-columns: 1fr; gap: 7px; }
-  .disposition-plot-toolbar > span { display: none; }
+  .disposition-plot-toolbar { gap: 8px 12px; padding: 8px 10px; }
   .observation-control > span { display: none; }
-  .observation-window-key { min-width: 120px; }
+  .observation-window-key { min-width: 140px; }
 }

@@ -51,18 +51,40 @@ function windowTrack(group,range){
 
 function directionHeading(data,state,d){
   const totals=directionCount(data,d.id),present=totals.groups||data.range&&totals.baseGroups;
-  return `<button class="disposition-direction-head" data-eval-action="direction" data-value="${d.id}" aria-pressed="${state.direction===d.id}" ${present?'':'disabled'} style="--direction-color:${d.color}" title="${e(d.description)}；候选线索不代表原因或处置已确认"><span><i></i>${d.name}</span>${present?`<strong>${totals.groups}${data.range?`<em> / ${totals.baseGroups}</em>`:''}<small> 类候选</small></strong><small>${totals.records}${data.range?' / '+totals.baseRecords:''} 条反馈</small>`:'<strong class="direction-open-label">主动核对</strong><small>选择任一反馈</small>'}</button>`;
+  return `<button class="disposition-direction-head" data-eval-action="direction" data-value="${d.id}" aria-pressed="${state.direction===d.id}" ${present?'':'disabled'} style="--direction-color:${d.color}" title="${e(d.description)}；候选线索不代表原因或处置已确认"><span><i></i>${d.name}</span>${present?`<strong>${totals.groups}${data.range?`<em> / ${totals.baseGroups}</em>`:''}<small> 类候选</small></strong><small>${totals.records}${data.range?' / '+totals.baseRecords:''} 条反馈</small>`:'<strong class="direction-open-label">0</strong><small>暂无候选</small>'}</button>`;
+}
+
+function emptyUnifiedState(data,state){
+  const hasDirection=Boolean(state.direction&&state.direction!=='all'),hasRange=Boolean(data.range),hasRoutes=data.model!=='all'||data.tool!=='all',hasSubFilter=hasDirection||hasRange||hasRoutes||data.family!=='all';
+  let heading,detail;
+  if(!data.scope?.sessions){
+    heading='当前范围暂无会话记录';
+    detail='切换上方时间范围（如近 7 天、近 30 天）或工作区后，将按四类方向聚合工具反馈与线索。';
+  }else if(hasSubFilter){
+    heading='当前筛选条件下没有这类线索';
+    detail='调整或清除已选筛选条件，可恢复查看当前范围内的全部反馈。';
+  }else{
+    heading='当前范围没有这类线索';
+    detail=`所选 ${data.scope.sessions} 个会话内未检测到需要优先核对的异常线索；可切换上方「全部反馈」或「长调用」核对其余记录。`;
+  }
+  const actions=[
+    hasDirection?'<button type="button" class="dw-empty-action" data-eval-action="direction" data-value="all">清除方向筛选</button>':'',
+    hasRange?'<button type="button" class="dw-empty-action" data-eval-action="clear-window">清除窗口区间</button>':'',
+    hasRoutes?'<button type="button" class="dw-empty-action" data-eval-action="clear-routes">恢复全部模型与工具</button>':'',
+  ].filter(Boolean).join('');
+  return `<div class="dw-empty-state" role="status"><strong>${heading}</strong><p>${detail}</p>${actions?`<div class="dw-empty-actions">${actions}</div>`:''}</div>`;
 }
 
 function unifiedMatrix(data,state){
   const list=rows(data,state);
-  return `<div class="disposition-plot-toolbar"><span>反馈</span><div>${renderObservationHeader(data,state)}</div></div>
+  if(!list.length)return emptyUnifiedState(data,state);
+  return `<div class="disposition-plot-toolbar">${renderObservationHeader(data,state)}</div>
     <div class="disposition-matrix-scroll"><div class="disposition-matrix" role="group" aria-label="四类诊断处置矩阵">
-      <div class="disposition-matrix-head"><div class="disposition-axis-label"><span>类型与记录数</span>${state.direction&&state.direction!=='all'?'<button data-eval-action="direction" data-value="all">清除方向筛选 ×</button>':''}</div>${diagnosisDirections.map(d=>directionHeading(data,state,d)).join('')}</div>
+      <div class="disposition-matrix-head"><div class="disposition-axis-label"><span>反馈类型</span>${state.direction&&state.direction!=='all'?'<button data-eval-action="direction" data-value="all">清除方向筛选 ×</button>':''}</div>${diagnosisDirections.map(d=>directionHeading(data,state,d)).join('')}</div>
       ${list.map(group=>`<div class="disposition-matrix-row ${group.count?'':'outside-window'}" data-window-count="${group.count}" data-window-total="${group.baseCount??group.count}">
         <button class="disposition-label" data-eval-action="group" data-index="${group.index}" ${group.count?'':'disabled'}><strong>${e(groupName(group))}</strong><small>${toolLabel(group)} · ${group.turns} 轮 · ${group.sessions} 个会话</small><span class="disposition-record-count">${group.count}${data.range?' / '+group.baseCount:''}<small> 次</small>${group.paired?`<small class="disposition-followup" title="同轮、同工具和参数的后续非报错返回；任务结果仍需核对">${group.paired} 次有同参后续返回</small>`:''}</span>${renderUnassignedObservation(group,data,state)}</button>
         ${diagnosisDirections.map(direction=>renderDispositionCell(group,data,state,direction)).join('')}
-      </div>`).join('')||'<div class="analysis-empty">当前范围没有这类线索。</div>'}
+      </div>`).join('')}
     </div></div>${more(data,state)}<p class="diagnosis-chart-note">程序线索提示核对方向；原因与复盘价值仍待判断。${data.range?'灰线为全量，选区不改变行的位置。':''}</p>`;
 }
 

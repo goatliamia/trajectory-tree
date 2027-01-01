@@ -135,3 +135,22 @@ test('a heatmap cell prepares only the chosen session with the same window const
   assert.deepEqual(selected.selection.sources.map(source=>source.session),['b']);
   assert.equal(selected.selection.group.entries[0].contextWindow.ratio,70);
 });
+
+test('empty diagnosis scopes render a structured empty state without a matrix skeleton',()=>{
+  const empty=diagnosisWorkspace({latest:at,failures:[],projects:[{name:'one'}],models:[],categories:[],sessions:[]},{preset:'cordis'});
+  const emptyHtml=renderDiagnosisWorkspace(empty,{});
+  assert.match(emptyHtml,/class="dw-empty-state"/);
+  assert.match(emptyHtml,/当前范围暂无会话记录/);
+  assert.doesNotMatch(emptyHtml,/disposition-matrix|disposition-plot-toolbar|主动核对/);
+
+  const populated=diagnosisWorkspace(fixture(),{preset:'cordis',model:'0'});
+  const filteredEmpty=renderDiagnosisWorkspace(populated,{direction:'knowledge'});
+  assert.match(filteredEmpty,/class="dw-empty-state"/);
+  assert.match(filteredEmpty,/当前筛选条件下没有这类线索/);
+  assert.match(filteredEmpty,/data-eval-action="direction" data-value="all"/);
+  assert.doesNotMatch(filteredEmpty,/disposition-matrix-head/);
+
+  const populatedHtml=renderDiagnosisWorkspace(populated,{});
+  assert.match(populatedHtml,/class="direction-open-label">0<\/strong><small>暂无候选<\/small>/);
+  assert.doesNotMatch(populatedHtml,/主动核对|选择任一反馈/);
+});
