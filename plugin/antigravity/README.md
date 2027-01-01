@@ -10,7 +10,7 @@
 
 ## 安装
 
-本机需要 Node.js 24+，`sidecar_sdk` 由 Antigravity 提供。将 ZIP 中的 `trajectory-tree` 目录解压到 `~/.gemini/config/plugins/`，然后刷新插件。[下载 Antigravity 1.2.4 安装包](https://github.com/goatliamia/trajectory-tree/releases/download/v0.2.9/trajectory-tree-antigravity-1.2.4.zip)
+本机需要 Node.js 24+，`sidecar_sdk` 由 Antigravity 提供。可从 [GitHub Releases](https://github.com/goatliamia/trajectory-tree/releases) 下载对应压缩包并将 `trajectory-tree` 目录解压到 `~/.gemini/config/plugins/`，或直接运行下方安装脚本，然后刷新插件。
 
 也可以从仓库根目录运行安装脚本。
 

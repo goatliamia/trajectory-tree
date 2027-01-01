@@ -484,8 +484,23 @@ test('XHigh, Minimal and slug-only records normalize into one model family colum
   assert.deepEqual(requestRoute('Gemini 4 Neon (XHigh)', 'gemini-4-neon'), {
     mode: '超高强度', role: '', modelName: 'Gemini 4 Neon', label: 'Gemini 4 Neon',
   });
+  assert.deepEqual(requestRoute('Gemini Neon (XHigh)', 'gemini-4-neon'), {
+    mode: '超高强度', role: '', modelName: 'Gemini 4 Neon', label: 'Gemini 4 Neon',
+  });
+  assert.deepEqual(requestRoute('Gemini Neon (XHigh)', null), {
+    mode: '超高强度', role: '', modelName: 'Gemini 4 Neon', label: 'Gemini 4 Neon',
+  });
   assert.deepEqual(requestRoute('Gemini 4 Neon (XHigh)', null), {
     mode: '超高强度', role: '', modelName: 'Gemini 4 Neon', label: 'Gemini 4 Neon',
+  });
+  assert.deepEqual(requestRoute('Gemini Hydrogen (High)', 'gemini-4-hydrogen-tiered-high'), {
+    mode: '高强度', role: '', modelName: 'Gemini 4 Hydrogen', label: 'Gemini 4 Hydrogen',
+  });
+  assert.deepEqual(requestRoute('Gemini Helium (High)', 'gemini-4-helium'), {
+    mode: '高强度', role: '', modelName: 'Gemini 4 Helium', label: 'Gemini 4 Helium',
+  });
+  assert.deepEqual(requestRoute('Auto', 'gemini-4-helium'), {
+    mode: 'Auto', role: '', modelName: 'Gemini 4 Helium', label: 'Gemini 4 Helium',
   });
   assert.deepEqual(requestRoute('Gemini 4 Hydrogen (Minimal)', 'gemini-4-hydrogen'), {
     mode: '极低强度', role: '', modelName: 'Gemini 4 Hydrogen', label: 'Gemini 4 Hydrogen',
@@ -495,10 +510,10 @@ test('XHigh, Minimal and slug-only records normalize into one model family colum
   });
   const records = [
     ['Gemini 4 Neon (XHigh)', 'gemini-4-neon', 500],
-    ['Gemini 4 Neon (XHigh)', null, 50],
+    ['Gemini Neon (XHigh)', 'gemini-4-neon', 50],
     ['Gemini 4 Neon (High)', 'gemini-4-neon-control', 150],
     ['Gemini 4 Hydrogen (XHigh)', 'gemini-4-hydrogen', 100],
-    ['Gemini 4 Hydrogen (High)', 'gemini-4-hydrogen', 200],
+    ['Gemini Hydrogen (High)', 'gemini-4-hydrogen-tiered-high', 200],
   ].map(([mode, responseModel, outputTokens]) => ({ mode, responseModel, outputTokens }));
   const summary = summarizeUsage([{ id: 'one', title: 'One', parents: [], records }], '', { group: 'mode' }).conversations[0];
   assert.deepEqual(summary.modelUsage.map(m => [m.name, m.totalTokens, m.modes.map(x => x.name)]), [
@@ -548,4 +563,35 @@ test('searchConversationSummaries queries FTS5 body chunks with strict single-qu
   assert.equal(hits.length, 1);
   assert.equal(hits[0].id, conversation);
   assert.match(hits[0].excerpt, /\[gpui/i);
+});
+
+test('projectContext collapses repeated assistant tool names and omits trailing separators when no calls exist', () => {
+  const { context } = projectContext({
+    hasPrompt: true,
+    system: '',
+    sections: [],
+    tools: [],
+    messages: [
+      { seq: 10, source: 1, content: 'Inspect files', calls: [] },
+      {
+        seq: 11,
+        source: 2,
+        content: 'Applying batch edits',
+        calls: [
+          { id: 'c1', name: 'read_file', args: '{}' },
+          ...Array.from({ length: 12 }, (_, i) => ({ id: `e${i}`, name: 'edit_file', args: '{}' })),
+        ],
+      },
+      {
+        seq: 12,
+        source: 2,
+        content: 'Many distinct tools',
+        calls: ['a', 'b', 'c', 'd', 'e', 'f'].map((name, i) => ({ id: `m${i}`, name, args: '{}' })),
+      },
+    ],
+  });
+  const bySeq = new Map(context.items.map(item => [item.seq, item.name]));
+  assert.equal(bySeq.get(10), '用户输入 · #10');
+  assert.equal(bySeq.get(11), '模型输出 · #11 · read_file · edit_file ×12');
+  assert.equal(bySeq.get(12), '模型输出 · #12 · a · b · c · d 等 6 项');
 });

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildAntigravityCtxReport, scanAntigravityContextProfile } from '../../analyzers/antigravity-context-profile.mjs';
+import { buildAntigravityCtxReport, readAgyQuota, scanAntigravityContextProfile } from '../../analyzers/antigravity-context-profile.mjs';
 
 test('scanAntigravityContextProfile detects 64-char rule/skill overlaps, respects precedence shadowing, and leaves config.json untouched', async t => {
   const root = mkdtempSync(join(tmpdir(), 'tt-agy-profile-'));
@@ -96,4 +96,38 @@ test('buildAntigravityCtxReport joins conversation snapshot with quota buckets a
   assert.equal(report.quota.available, true);
   assert.equal(report.quota.groups[0].buckets[0].remainingPercent, 82.5);
   assert.equal(report.sidecarLink, '[轨迹树](sidecar://trajectory-tree/context_board/)');
+});
+
+test('readAgyQuota retries once on transient timeout and succeeds with parsed quota groups', async () => {
+  let calls = 0;
+  const quota = await readAgyQuota({
+    agyBin: 'agy',
+    timeoutMs: 12000,
+    retries: 1,
+    exec: async () => {
+      calls += 1;
+      if (calls === 1) {
+        const err = new Error('Command timed out');
+        err.killed = true;
+        err.signal = 'SIGTERM';
+        throw err;
+      }
+      return {
+        stdout: JSON.stringify({
+          status: 'SUCCESS',
+          command: {
+            data: {
+              groups: [{
+                name: 'Gemini Models',
+                buckets: [{ id: 'g-5h', name: '5-Hour Limit', window: '5h', remaining_fraction: 0.75 }],
+              }],
+            },
+          },
+        }),
+      };
+    },
+  });
+  assert.equal(calls, 2);
+  assert.equal(quota.available, true);
+  assert.equal(quota.groups[0].buckets[0].remainingPercent, 75);
 });

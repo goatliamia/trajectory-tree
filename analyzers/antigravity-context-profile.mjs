@@ -85,42 +85,50 @@ function ancestorChain(workspace) {
   return chain;
 }
 
-export async function readAgyQuota({ env = process.env, agyBin, timeoutMs = 6000 } = {}) {
+export async function readAgyQuota({ env = process.env, agyBin, timeoutMs = 12000, retries = 1, exec = execFileAsync } = {}) {
   const bin = agyBin || findBinaryOnPath('agy', env);
   if (!bin) return { available: false, reason: 'agy CLI not found on PATH', groups: [] };
-  try {
-    const isCmd = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(bin);
-    const { stdout } = await execFileAsync(isCmd ? 'cmd.exe' : bin, isCmd ? ['/d', '/s', '/c', bin, 'usage', '--json'] : ['usage', '--json'], {
-      env,
-      timeout: timeoutMs,
-      windowsHide: true,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    const parsed = JSON.parse(stdout);
-    const groupsRaw = parsed?.command?.data?.groups ?? parsed?.groups ?? [];
-    const groups = groupsRaw.map(group => ({
-      name: group.name || '',
-      description: group.description || '',
-      buckets: (group.buckets || []).map(b => ({
-        id: b.id || '',
-        name: b.name || '',
-        window: b.window || '',
-        disabled: Boolean(b.disabled),
-        remainingFraction: typeof b.remaining_fraction === 'number' ? b.remaining_fraction : null,
-        remainingPercent: typeof b.remaining_fraction === 'number' ? Math.round(b.remaining_fraction * 1000) / 10 : null,
-        resetTime: b.reset_time || null,
-        description: b.description || '',
-      })),
-    }));
-    return {
-      available: true,
-      status: parsed?.status || 'SUCCESS',
-      description: parsed?.command?.data?.description || '',
-      groups,
-    };
-  } catch (error) {
-    return { available: false, reason: error.message, groups: [] };
+  const isCmd = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(bin);
+  const cmd = isCmd ? 'cmd.exe' : bin;
+  const args = isCmd ? ['/d', '/s', '/c', bin, 'usage', '--json'] : ['usage', '--json'];
+  let lastError = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const { stdout } = await exec(cmd, args, {
+        env,
+        timeout: timeoutMs,
+        windowsHide: true,
+        maxBuffer: 4 * 1024 * 1024,
+      });
+      const parsed = JSON.parse(stdout);
+      const groupsRaw = parsed?.command?.data?.groups ?? parsed?.groups ?? [];
+      const groups = groupsRaw.map(group => ({
+        name: group.name || '',
+        description: group.description || '',
+        buckets: (group.buckets || []).map(b => ({
+          id: b.id || '',
+          name: b.name || '',
+          window: b.window || '',
+          disabled: Boolean(b.disabled),
+          remainingFraction: typeof b.remaining_fraction === 'number' ? b.remaining_fraction : null,
+          remainingPercent: typeof b.remaining_fraction === 'number' ? Math.round(b.remaining_fraction * 1000) / 10 : null,
+          resetTime: b.reset_time || null,
+          description: b.description || '',
+        })),
+      }));
+      return {
+        available: true,
+        status: parsed?.status || 'SUCCESS',
+        description: parsed?.command?.data?.description || '',
+        groups,
+      };
+    } catch (error) {
+      lastError = error;
+      const retryable = Boolean(error?.killed || error?.signal === 'SIGTERM' || error?.code === 'ETIMEDOUT' || /timed?\s*out/i.test(String(error?.message || '')));
+      if (!retryable || attempt >= retries) break;
+    }
   }
+  return { available: false, reason: lastError?.message || 'agy usage failed', groups: [] };
 }
 
 export async function buildAntigravityCtxReport({

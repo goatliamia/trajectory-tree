@@ -163,6 +163,19 @@ function skillCall(call) {
   return /(?:^|[\\/])SKILL\.md$/i.test(path) || /[\\/](?:\.agents[\\/]skills|builtin[\\/]skills)[\\/]/i.test(path);
 }
 
+function summarizeCallNames(calls = []) {
+  const counts = new Map();
+  for (const call of calls) {
+    const name = typeof call?.name === 'string' && call.name.trim() ? call.name.trim() : '';
+    if (!name) continue;
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  if (!counts.size) return '';
+  const entries = [...counts.entries()].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name));
+  if (entries.length <= 4) return entries.join(' · ');
+  return `${entries.slice(0, 4).join(' · ')} 等 ${entries.length} 项`;
+}
+
 export function projectContext(request, stepTypes = new Map()) {
   const items = [], fullBodies = new Map(), totals = emptyTotals();
   function add(id, category, name, body, seq = null) {
@@ -206,7 +219,9 @@ export function projectContext(request, stepTypes = new Map()) {
       }
       const label = category === 'tool' || category === 'skill' ? call?.name || '工具输出'
         : category === 'user' ? '用户输入' : category === 'system' ? '系统提示' : category === 'inject' ? (isCheckpoint ? '压缩摘要' : '运行时注入') : '模型输出';
-      add(`message-${index}`, category, `${label} · #${m.seq ?? '?'} · ${m.calls.map(c => c.name).join(' · ')}`,
+      const callSummary = summarizeCallNames(m.calls);
+      const itemTitle = callSummary ? `${label} · #${m.seq ?? '?'} · ${callSummary}` : `${label} · #${m.seq ?? '?'}`;
+      add(`message-${index}`, category, itemTitle,
         [m.content, ...m.calls.map(c => `${c.name}\n${c.args}`)].filter(Boolean).join('\n\n'), m.seq);
     });
   }
