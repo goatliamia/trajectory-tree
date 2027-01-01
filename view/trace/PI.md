@@ -20,4 +20,4 @@ node analyzers/pi-adapter-test.mjs
 
 每步表示 assistant cycle，实际 Usage 与可见来源估算分开。仅有历史结果时不补造工具起止时间；容量未知时不生成百分比。写入内容不冒充有旧版本对照的差异。当前未安装或假定 Pi 有原生子代理能力。
 
-真实工具接入与来源边界见 [跨宿主说明](../../portable-analysis.md) 和 [工具安装](../../../plugin/portable-tools/README.md)。页面由当前共享模板构建，无需先生成 Geist demo。
+真实工具接入与来源边界见 [跨宿主说明](../../docs/host-compatibility.md) 和 [工具安装](../../plugin/portable-tools/README.md)。页面由当前共享模板构建，无需先生成 Geist demo。

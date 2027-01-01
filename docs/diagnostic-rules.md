@@ -8,7 +8,7 @@
 
 ## 1. 本次复核发现的实施偏差
 
-旧方法已经要求以尝试过程为诊断单位，结合任务、已有供给及后续结果选择处置。参见 [2026-10-30 方法复盘](archive/diagnostic-method-and-tools.md)、[处置与知识保留](../skill/trace-analysis/references/disposition.md)、[代码执行方法](../skill/trace-analysis/references/code-execution.md)。缺口主要在实现：
+旧方法已经要求以尝试过程为诊断单位，结合任务、已有供给及后续结果选择处置。参见 [过程诊断](../skill/trace-analysis/SKILL.md)、[处置与知识保留](../skill/trace-analysis/references/disposition.md)、[代码执行方法](../skill/trace-analysis/references/code-execution.md)。缺口主要在实现：
 
 - 用“错误码 → 少量方向”的映射替代了过程判定，`knowledge` 没有正向候选规则。图上空列不能解释成没有值得保留的方法。
 - 将反馈身份、原因认识程度和处理是否完成混在 `certainty` 中。结果明确未落盘，也被挤进普通“类型待识别”。
@@ -196,8 +196,7 @@ D-K1 / D-K3 的显示不等待长期规则已经写好，也不要求先证明�
 
 - [独立处置规则](../plugin/analysis-view/lib/eval/diagnostic-rules.mjs)负责 `signals`；[规则回归](../test/analyzers/diagnostic-rules-test.mjs)覆盖格式、执行层、候选条件和反例。
 - [共用反馈识别](../plugin/trajectory-tools/lib/tool-attribution.js)、[观察投影与分组](../plugin/analysis-view/lib/eval/findings.mjs)、[pwsh 静态补证](../plugin/analysis-view/lib/eval/pwsh-evidence.mjs)。
-- [当前上下文与能力保持](archive/static-context-profile.md)、[来源与注入机制](archive/injection-provenance-research.md)、[过程与验收研究](archive/runtime-analysis-research.md)。
-- [诊断方法入口](diagnostics.md)、[专项方法索引](diagnostic-prompts.md)、[Demo 当前接入状态](../view/workspace/README.md)。
+- [过程诊断方法](../skill/trace-analysis/SKILL.md)、[静态上下文剖面](../skill/context-profile/SKILL.md)、[专项方法索引](diagnostic-prompts.md)、[Eval 首页源码](../view/workspace/README.md)。
 
 ## 12. 旧摘要接口的观察边界
 

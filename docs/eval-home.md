@@ -68,4 +68,4 @@ Skill 趋势悬停显示读数；点击日期筛选，再点同一日期恢复�
 
 主实现为 [home-overview.js](../view/workspace/home-overview.js)、[home-composition.js](../view/workspace/home-composition.js) 与 [home-overview.css](../view/workspace/home-overview.css)，由现有布局入口装配。使用状态划分同时供图形与详情筛选使用。四个真实预设的分段计数已经核对与原统计一致，并检查来源展开、状态筛选、键盘入口、宽窄屏及 minimal 空状态。
 
-插件在启动和后续步骤注入内容的实际核验见 [注入来源研究的 rc3 复核](archive/injection-provenance-research.md#2026-11-14rc3-的真实插件核验)。静态分布图不把事件监听数量算作已加载内容。
+静态分布图只计实际挂载的静态声明与内容，不把事件监听数量算作已加载内容。

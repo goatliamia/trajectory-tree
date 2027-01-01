@@ -4,11 +4,11 @@ Trajectory Tree 把 DSH、Pi、Codex、Claude Code 与 Antigravity 的会话记�
 
 | 模块 | 用途 | 入口与实现 |
 | --- | --- | --- |
-| 正式接入审查 | 收拢诊断装填职责，检查 Eval 转正、持久化缓存与跨宿主安装闭环 | [本轮设计与验收](release-review.md) |
+| 统一只读 CLI | 跨五宿主扫描本地会话、检查宿主状态、查询取证、查看配额与静态上下文重合 | [CLI 入口](../bin/trajectory-tree.mjs) · [实现](../scripts/cli.mjs) · [宿主发现](../analyzers/host-discovery.mjs) |
 | 宿主接入 | 读取宿主原生记录并保留分支、事件定位和数据粒度 | [各宿主命令与打包](host-entrypoints.md) · [能力与语言](host-compatibility.md) · [适配器](../analyzers/) |
 | 轨迹树 | 浏览行动路径、工具反馈、文件、目标和上下文变化；回合收尾可跳到该轮，上下文抽屉给出该轮花费 | [路径页](analysis-view-design.md) · [统计口径](metric-framework.md) · [页面源码](../view/trace/) · [页面装配](../view/render.mjs) · [DSH 加载](../plugin/analysis-view/lib/trace-stages.js) |
 | 当前上下文侧栏 | 按轨迹七类缩放查看当前保留内容，压缩后以保留面为准，正文按需读取 | [数据、交互、性能与源码](current-context-sidebar.md) |
-| Antigravity 前端侧栏 | 缩放查看最近请求中的系统分段、工具定义、Skill 与消息，分开呈现来源文本估算和实报用量 | [安装与数据边界](../plugin/antigravity/README.md) · [原生请求读取](../analyzers/antigravity-records.mjs) · [会话与快照](../analyzers/antigravity-store.mjs) |
+| Antigravity 侧栏与技能 | 缩放查看最近请求中的系统分段、工具定义、Skill 与消息，配套三项按需技能（`ctx` / `trace-analysis` / `context-profile`）与只读 CLI | [安装与数据边界](../plugin/antigravity/README.md) · [原生请求读取](../analyzers/antigravity-records.mjs) · [会话与快照](../analyzers/antigravity-store.mjs) |
 | 单会话 Eval | 在同一切点查看轮次耗时、用量、工具和报错，按选区生成诊断草稿 | [统计口径](metric-framework.md) · [数据模型](../plugin/analysis-view/lib/eval/data.mjs) · [便携入口](../view/eval.mjs) |
 | Eval 总览 | 按预设查看当前配置、Skill 使用、诊断和窗口表现；保留历史证据与跨重启缓存 | [总览入口](host-entrypoints.md#eval-总览) · [首页设计](eval-home.md) · [工作台源码](../view/workspace/) · [正式服务](../plugin/analysis-view/lib/eval/workspace-service.mjs) |
 | 取证查询 | 从摘要下钻到原始记录、关联调用、文件或统计切点 | [DSH 工具](../plugin/trajectory-tools/README.md) · [便携 CLI / MCP / Pi](../plugin/portable-tools/README.md) · [字段](trajectory-fields.md) |
@@ -21,7 +21,7 @@ Trajectory Tree 把 DSH、Pi、Codex、Claude Code 与 Antigravity 的会话记�
 | 报告 | 从 Eval 同切点指标组织结论、交叉分布、证据流程图与构成图，装配为独立 HTML | [写作规范](../report/WRITING.md) · [组件与绑定](../report/AUTHORING.md) · [流程图](../report/flow.mjs) · [编写流程](report-authoring-workflow.md) · [渲染入口](../scripts/trajectory-report.mjs) |
 | 架构与测试校验 | 单向分层不变量、关键时序保证、全量原生/浏览器回归及归档包验收 | [代码语义地图](code-map.md) · [不变量测试](../test/complexity/architecture-invariants-test.mjs) · [全量测试入口](../scripts/run-tests.mjs) · [包验收](../scripts/test-trajectory-packages.mjs) |
 
-维护与下一阶段目标见[路线图](ROADMAP.md)，早期草案、探针与实验记录见[历史归档](archive/README.md)。
+维护与下一阶段目标见[路线图](ROADMAP.md)。
 
 ## 构建与源码归属
 

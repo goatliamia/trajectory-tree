@@ -129,7 +129,7 @@ npm pack ./plugin/analysis-view
 dsh plugin --profile web add ./dsh-trajectory-tools-0.6.11.tgz ./dsh-analysis-view-0.11.2.tgz
 ```
 
-重启 `dsh web`，在会话里打开「评估」或用 `/trajectory` 打开轨迹树。选好诊断问题后，点「填入对话」把草稿追加到当前输入框。插件面向 DSH 0.2.2 系列，逐包核对见[兼容与语言说明](docs/host-compatibility.md#dsh-version)。
+重启 `dsh web`，在会话里打开「评估」或用 `/trajectory` 打开轨迹树。选好诊断问题后，点「填入对话」把草稿追加到当前输入框。插件面向 DSH 0.4.0 系列，逐包核对见[兼容与语言说明](docs/host-compatibility.md#dsh-version)。
 
 在本机 DSH Web 的左侧栏打开「Eval 总览」，按项目查看推进、模型行为和工具报错，也可以按窗口占用区间对照模型请求与工具调用。
 
@@ -201,7 +201,7 @@ claude --plugin-dir ./dist/trajectory-tree-claude
 <details>
 <summary><strong>Antigravity · 上下文与用量前端插件</strong></summary>
 
-将 ZIP 中的 `trajectory-tree` 目录解压到 `~/.gemini/config/plugins/`，或从仓库根目录运行下方命令。[下载 Antigravity 1.2.4 安装包](https://github.com/goatliamia/trajectory-tree/releases/download/v0.2.9/trajectory-tree-antigravity-1.2.4.zip)
+从仓库根目录运行安装脚本，或在 [GitHub Releases](https://github.com/goatliamia/trajectory-tree/releases) 下载对应插件包并解压到 `~/.gemini/config/plugins/`。
 
 ```sh
 node scripts/install-antigravity.mjs
@@ -254,7 +254,7 @@ node scripts/trajectory-view.mjs --host claude --file /absolute/transcript.jsonl
 
 ## 文档
 
-- [功能索引](docs/INDEX.md) · [代码语义地图](docs/code-map.md) · [历史归档](docs/archive/README.md)
+- [功能索引](docs/INDEX.md) · [代码语义地图](docs/code-map.md) · [路线图](docs/ROADMAP.md)
 - [宿主接入与命令](docs/host-entrypoints.md)
 - [工具配置、查询与正文续读](plugin/portable-tools/README.md)
 - [分析方法](skill/trace-analysis/SKILL.md) · [上下文与配置剖面](skill/context-profile/SKILL.md)
@@ -267,10 +267,10 @@ node scripts/trajectory-view.mjs --host claude --file /absolute/transcript.jsonl
 node scripts/sync-host-skills.mjs --check
 node scripts/sync-view-assets.mjs --check
 node scripts/build-trace-page.mjs --check
+npm run lint
 node scripts/run-tests.mjs
 npm test --prefix plugin/trajectory-tools
 npm test --prefix plugin/portable-tools
-node docs/../view/trace/context-cost-test.mjs
 ```
 
 `plugin/` 提供宿主接入，`analyzers/` 处理原生记录，`view/` 与 `report/` 提供视图和报告组件。公开展示素材可由 `node scripts/build-readme-media.mjs --serve 3099` 重现。

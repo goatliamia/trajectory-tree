@@ -1,6 +1,6 @@
 # Codex host adapter
 
-`/codex` uses the shared event graph, file objects, result branches, selection and navigation. The result drawer, step panel and file history can open a recorded Codex diff. [The Codex adapter](../../../view/assets/codex-host.js) adds the source explanations and measurement semantics.
+`/codex` uses the shared event graph, file objects, result branches, selection and navigation. The result drawer, step panel and file history can open a recorded Codex diff. [The Codex adapter](../assets/codex-host.js) adds the source explanations and measurement semantics.
 
 ```powershell
 node scripts/export-codex-thread.mjs --thread <thread-id>
@@ -26,4 +26,4 @@ Actual last-request input and context-window telemetry are separate from source 
 
 Native `collabAgentToolCall` supports receiver thread IDs and states. A local `collaboration.spawn_agent` call can also supply an observed launch and returned task path. When it lacks a receiver thread ID, the graph shows the launch point through the existing branch packer; it does not fabricate a child execution interval or internal history. That linkage is an outstanding host capability.
 
-The local 0.154.0 item-list schema does not provide individual item timestamps. Exact item times continue to come from matched local rollout records. See [portable tools](../../../plugin/portable-tools/README.md) for MCP/CLI usage and [source coverage](../../portable-analysis.md) for cross-host boundaries.
+The local 0.154.0 item-list schema does not provide individual item timestamps. Exact item times continue to come from matched local rollout records. See [portable tools](../../plugin/portable-tools/README.md) for MCP/CLI usage and [host compatibility](../../docs/host-compatibility.md) for cross-host boundaries.

@@ -29,7 +29,7 @@ Codex analysis replaces inline Base64 images in App Server responses, saved snap
 
 ## Antigravity frontend extension
 
-Antigravity has a separate [context and usage sidebar](../plugin/antigravity/README.md), outside the four full trajectory integrations above. It uses the shared seven-category treemap, reads the latest request's stored system sections, tool schemas and messages, and compares recorded request usage. It registers no tools, MCP server or skills. Its current interface is Chinese and follows the host's light/dark theme.
+Antigravity has a separate [context and usage sidebar](../plugin/antigravity/README.md), outside the four full trajectory integrations above. It uses the shared seven-category treemap, reads the latest request's stored system sections, tool schemas and messages, and compares recorded request usage. It registers zero MCP servers and ships three on-demand skills (`ctx`, `trace-analysis`, `context-profile`) backed by a self-contained read-only CLI. Its current interface is Chinese and follows the host's light/dark theme.
 
 Source areas estimate visible text only; reported input, cache and output remain separate. Older complete prompts can be stripped by the host, so a missing latest prompt stays unavailable. The pane stays bound to the selected conversation, checks snapshot versions for body reads, caches unchanged records and pauses polling while hidden.
 
@@ -81,6 +81,18 @@ Rebuild shared assets and all three portable packages after changing presentatio
 
 ## DSH version
 
+### 0.4.0-rc.2
+
+The native DSH plugins (`dsh-analysis-view` and `dsh-trajectory-tools`) and native CI target DSH `0.4.0-rc.2`. Key adaptations across `0.2.2-rc.4 → 0.4.0-rc.2`:
+
+| Surface | Adaptation or verification |
+| --- | --- |
+| Workspace & environment | Resolves project directories via `registry.environments.mainDirectory(workspace.defaultEnvironmentId)` (fallback to legacy `workspace.path`); reads `workspace.runtime()` projections when available. |
+| Session v4 & persistence | Reads nested `sessions/<project>/<sessionId>/session.v4.jsonl.zstd` and numeric epoch-ms `header.createdAt`; preserves `image/offload` events, `system/message` `SystemPromptSectionState` (`contentIndex`), and `compaction/summary` `<recent-messages>` + `compaction/prune` net cache/token delta accounting. |
+| Tools, presets & PTC | Tracks `apply_patch` default enablement (and `str_replace_editor` line measures), `defineTool` / `guidance` extraction, `chat` preset `allow` filtering, `cordis` `excludedSkills`, `run_code` / `cua_run_code` / `bash` classification, and `.ptc-repl-<n>.js` error frames. |
+| Controls & error codes | Supports the `never` approval policy, sandbox/escalation rejection codes, native DSH 0.4 tool/file/runtime error codes, `[exit code: N]` markers, `ABORTED_BEFORE_DISPATCH`, `cordis_inspect`, and v3 subagent / `subagent/catalog` events. |
+| Repeatable E2E acceptance | `scripts/verify-dsh-e2e.mjs` validates a synthetic DSH 0.4 v4 zstd session through `validateStoredEvents`, boots an isolated `dsh --profile web`, and asserts real HTTP route contracts (plus optional `--browser` Playwright verification). |
+
 ### 0.2.2-rc.4 (2026-11-18)
 
 The first GitHub release targets DSH Web `0.2.2-rc.4` with `dsh-analysis-view` `0.11.1` and `dsh-trajectory-tools` `0.6.9`. The native CI uses the rc.4 host packages. The Windows compatibility replay passed all 34 checks against the installed runtime, including session events, subagent records and error attribution.
@@ -93,7 +105,7 @@ The local npm CLI is now `0.2.2-rc.3`. Its version, a native PTY child, the 34 s
 
 The preset Eval workspace is served at the existing native `/analysis-view/overview` entry. It reads the launcher-owned profile and registered workspaces, progressively projects native session observations, and ships its UI and collector dependencies inside the package. It does not read the optional Stats page or depend on the standalone Demo server. Current configuration remains a static, explicitly timed snapshot; dynamic request assembly is not inferred from registered source text.
 
-Restart reuse is versioned by the projector graph, host installation and persistence revision. Model identities are restored from each saved catalog. Live sequence numbers alone never authorize cross-process reuse. Configuration may first show a last-known snapshot marked as being checked; management previews always await a fresh read. [Review and validation](release-review.md)
+Restart reuse is versioned by the projector graph, host installation and persistence revision. Model identities are restored from each saved catalog. Live sequence numbers alone never authorize cross-process reuse. Configuration may first show a last-known snapshot marked as being checked; management previews always await a fresh read.
 
 Pi `1.5.2` and Claude Code stable `2.1.311` were installed through their official paths, and Trajectory Tree `0.2.4` was registered locally. Portable adapters now actually produce tool measures and recorded error locations before display truncation. Pi's native `powershell` tool and CC's capitalized tool names retain their identity. The new preset Eval homepage is DSH-only; existing portable views remain shared.
 

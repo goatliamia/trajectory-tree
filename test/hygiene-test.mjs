@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const TEXT_EXT = /\.(?:m?js|cjs|ts|tsx|json|md|css|html|yml|yaml|txt|py)$/i;
-const SKIP_DIRS = new Set(['.git', '.claude', 'worktrees', 'node_modules', '.dsh', 'dist', 'out']);
+const SKIP_DIRS = new Set(['.git', '.claude', 'worktrees', 'node_modules', '.dsh', 'dist', 'out', 'target']);
 const PERSONAL_PATH_RE = /(?:1410[01]|sql(?:~0020|\s+)event|[CD]:[\\/]+projects\b|[CD]:[\\/]+Users[\\/]+(?!example\d?\b)[A-Za-z0-9_.-]+)/i;
 const PORTABLE_DSH_RE = /\b(?:DSH|PTC)\b|预设|<!--\s*\/?host:/i;
 
@@ -54,13 +54,29 @@ test('portable host skills contain no DSH-specific terminology or host tags', ()
   assert.deepEqual(violations, []);
 });
 
-test('documentation index and archive links resolve to existing files', () => {
-  for (const docFile of ['docs/INDEX.md', 'docs/archive/README.md', 'docs/diagnostics.md', 'docs/metric-framework.md']) {
+test('documentation index and live docs links resolve to existing files', () => {
+  for (const docFile of [
+    'README.md',
+    'README.en.md',
+    'docs/INDEX.md',
+    'docs/code-map.md',
+    'docs/host-compatibility.md',
+    'docs/host-entrypoints.md',
+    'docs/metric-framework.md',
+    'docs/diagnostic-rules.md',
+    'docs/eval-home.md',
+    'docs/trajectory-tools-design.md',
+    'plugin/antigravity/README.md',
+    'plugin/portable-tools/README.md',
+    'view/trace/CODEX.md',
+    'view/trace/PI.md',
+    'view/workspace/README.md',
+  ]) {
     const full = join(root, docFile);
     const text = readFileSync(full, 'utf8');
     for (const match of text.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
       const target = match[1].trim();
-      if (/^(?:https?:|mailto:|\/)/.test(target)) continue;
+      if (/^(?:https?:|mailto:|\/|sidecar:|customization:)/.test(target)) continue;
       assert.ok(existsSync(resolve(full, '..', target)), `${docFile} broken link -> ${target}`);
     }
   }

@@ -129,7 +129,7 @@ npm pack ./plugin/analysis-view
 dsh plugin --profile web add ./dsh-trajectory-tools-0.6.11.tgz ./dsh-analysis-view-0.11.2.tgz
 ```
 
-Restart `dsh web`, then open **Eval** or use `/trajectory` for the current session's path. Choose a diagnostic question and select **Fill conversation** to append the draft to the composer. The plugins target the DSH 0.2.2 line; see the [host compatibility notes](docs/host-compatibility.md#dsh-version).
+Restart `dsh web`, then open **Eval** or use `/trajectory` for the current session's path. Choose a diagnostic question and select **Fill conversation** to append the draft to the composer. The plugins target the DSH 0.4.0 line; see the [host compatibility notes](docs/host-compatibility.md#dsh-version).
 
 Open **Eval overview** in the local DSH Web left sidebar to compare progress, model behavior, and tool errors across projects. The context section compares request and tool metrics by window occupancy.
 
@@ -201,13 +201,15 @@ Use `/trajectory-tree:trajectory-view` or `/trajectory-tree:trajectory-eval` to 
 <details>
 <summary><strong>Antigravity · Context and usage frontend</strong></summary>
 
-Extract the `trajectory-tree` folder from the ZIP into `~/.gemini/config/plugins/`, or run the command below from the repository root. [Download Antigravity 1.2.4](https://github.com/goatliamia/trajectory-tree/releases/download/v0.2.9/trajectory-tree-antigravity-1.2.4.zip)
+Run the installer from the repository root, or extract the release package from [GitHub Releases](https://github.com/goatliamia/trajectory-tree/releases) into `~/.gemini/config/plugins/`.
 
 ```sh
 node scripts/install-antigravity.mjs
 ```
 
-Requires Node.js 24+. After installing from the repository, refresh the plugins and open **轨迹树** from the conversation header's `+` menu. Single-session Eval shows cache reads, compaction boundaries and tool execution. The context matrix supports zoom, search and loading source text on demand.
+Requires Node.js 24+. The installer packages the sidebar UI, three on-demand skills (`ctx`, `trace-analysis`, `context-profile`), and a self-contained read-only CLI into `~/.gemini/config/plugins/trajectory-tree` (zero persistent MCP tool overhead). After refreshing plugins, open **轨迹树** from the conversation header's `+` menu, or invoke the skills directly to inspect context occupancy, quota buckets, session trajectories, or `GEMINI.md` / `AGENTS.md` / Skill overlap.
+
+The repository root also exposes the unified read-only CLI `node bin/trajectory-tree.mjs` (`doctor`, `list`, `open`, `query`, `ctx`, `context-profile`, `overview`, `install`).
 
 [Installation, data semantics and maintenance](plugin/antigravity/README.md)
 
@@ -252,7 +254,7 @@ Queries are read-only. Each host exposes its recorded evidence; missing content 
 
 ## Documentation
 
-- [Feature index](docs/INDEX.md) · [Code map](docs/code-map.md) · [Design archive](docs/archive/README.md)
+- [Feature index](docs/INDEX.md) · [Code map](docs/code-map.md) · [Roadmap](docs/ROADMAP.md)
 - [Host setup and commands](docs/host-entrypoints.md)
 - [Tool configuration, queries and continued reads](plugin/portable-tools/README.md)
 - [Analysis methods](skill/trace-analysis/SKILL.md) · [Context and configuration profile](skill/context-profile/SKILL.md)
@@ -265,6 +267,7 @@ Queries are read-only. Each host exposes its recorded evidence; missing content 
 node scripts/sync-host-skills.mjs --check
 node scripts/sync-view-assets.mjs --check
 node scripts/build-trace-page.mjs --check
+npm run lint
 node scripts/run-tests.mjs
 npm test --prefix plugin/trajectory-tools
 npm test --prefix plugin/portable-tools

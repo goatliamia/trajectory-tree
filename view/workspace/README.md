@@ -1,6 +1,6 @@
 # Eval 页面源码与独立预览
 
-页面已正式接入 DSH 左侧 Eval。此目录仍是页面源码；`scripts/sync-eval-workspace.mjs` 同步到安装包的 `lib/eval/workspace/`，原生服务实时读取 profile 和工作区，不依赖下方独立预览的 JSON。设计与验收见[正式接入审查](../../release-review.md)。
+页面已正式接入 DSH 左侧 Eval。此目录仍是页面源码；`scripts/sync-eval-workspace.mjs` 同步到安装包的 `lib/eval/workspace/`，原生服务实时读取 profile 和工作区，不依赖下方独立预览的 JSON。首页设计见[Eval 首页](../../docs/eval-home.md)。
 
 本地 DSH Eval 总览预览。以预设为入口，首页显示当前来源构成与使用表现；次级 Tab 为 Skill 管理和诊断，窗口作为诊断维度。展开查看当前指令文件、Skill、工具声明和系统／注入来源。当前版本不等于只剩清单：历史数据可提供使用背景，但不把旧正文或目录版本混入当前内容。
 
@@ -72,10 +72,10 @@ Skill 管理作为 Eval 的次级 Tab `?tab=skills`，仍沿用左侧预设。`p
 
 ## 独立诊断判定
 
-识别、四类处置线索与验收以 [诊断规则](../../diagnostic-rules.md) 为维护入口。`diagnostic-rules.mjs` 统一产出规则 ID、触发因素、证据与待查项，矩阵直接显示具体线索，详情与现有装填读取同一结果。重复出现本身不触发保留方法；具体共同约束或已有读取仍失配等因素可以形成保留方法候选。反馈身份、发生层和根因结论分别保留。装填与 Skill / 说明的去重审查后置。
+识别、四类处置线索与验收以 [诊断规则](../../docs/diagnostic-rules.md) 为维护入口。`diagnostic-rules.mjs` 统一产出规则 ID、触发因素、证据与待查项，矩阵直接显示具体线索，详情与现有装填读取同一结果。重复出现本身不触发保留方法；具体共同约束或已有读取仍失配等因素可以形成保留方法候选。反馈身份、发生层和根因结论分别保留。装填与 Skill / 说明的去重审查后置。
 
 ## 加载项管理
 
-Skill 的右侧抽屉汇总全部预设的使用情况，按预设逐行显示开关和读取次数；确认在原位展开。停用使用预设内的原生 Skill provider 覆盖，恢复移除此覆盖；不改共享 Skill 文件，也不创建正文副本。工具、插件使用同样的原位交互并明确实际范围与缓存提示。独立 Demo 保存配置，原生 preset generation 在新会话采用；运行态不作虚假完成承诺。研究出处、真实 registry 撤回测试和配置路径见 [加载项停用与生命周期核对](../../capability-management.md)。
+Skill 的右侧抽屉汇总全部预设的使用情况，按预设逐行显示开关和读取次数；确认在原位展开。停用使用预设内的原生 Skill provider 覆盖，恢复移除此覆盖；不改共享 Skill 文件，也不创建正文副本。工具、插件使用同样的原位交互并明确实际范围与缓存提示。独立 Demo 保存配置，原生 preset generation 在新会话采用；运行态不作虚假完成承诺。研究出处、真实 registry 撤回测试和配置路径见 [加载项停用与生命周期核对](../../docs/capability-management.md)。
 
 操作前像、恢复信息及收据写入 `.dsh/preset-context-demo/management/`；不能发布该目录中的用户配置内容。读写接口仅在 loopback 使用，并要求同源凭据及一次性确认票据。
