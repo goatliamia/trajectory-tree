@@ -37,18 +37,21 @@ jobs:
       - name: Install DSH host contract packages for headless verification
         run: >-
           npm install --prefix . --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
-          @deepseek-ai/dsh@0.3.0-rc.3
-          @deepseek-ai/dsh-session@0.3.0-rc.3
-          @deepseek-ai/dsh-session-store@0.3.0-rc.3
-          @deepseek-ai/dsh-token-meter@0.3.0-rc.3
-          @deepseek-ai/dsh-tools@0.3.0-rc.3
-          @deepseek-ai/dsh-tool-registry-native@0.3.0-rc.3
-          @deepseek-ai/dsh-experimental-client-ui-stats@0.3.0-rc.3
-          @deepseek-ai/dsh-config-editor@0.3.0-rc.3
-          @deepseek-ai/dsh-agent-instructions@0.3.0-rc.3
-          @deepseek-ai/dsh-skill-filesystem@0.3.0-rc.3
-          @deepseek-ai/dsh-plugin-manager@0.3.0-rc.3
+          @deepseek-ai/dsh@0.4.0-rc.2
+          @deepseek-ai/dsh-session@0.4.0-rc.2
+          @deepseek-ai/dsh-session-store@0.4.0-rc.2
+          @deepseek-ai/dsh-token-meter@0.4.0-rc.2
+          @deepseek-ai/dsh-tools@0.4.0-rc.2
+          @deepseek-ai/dsh-tool-registry-native@0.4.0-rc.2
+          @deepseek-ai/dsh-experimental-client-ui-stats@0.4.0-rc.2
+          @deepseek-ai/dsh-config-editor@0.4.0-rc.2
+          @deepseek-ai/dsh-agent-instructions@0.4.0-rc.2
+          @deepseek-ai/dsh-skill-filesystem@0.4.0-rc.2
+          @deepseek-ai/dsh-plugin-manager@0.4.0-rc.2
           acorn@8.19.0
+          oxlint@1.100.0
+      - name: Lint source files with oxlint
+        run: npm run lint
       - name: Check generated view assets and host skills are synchronized
         run: |
           node scripts/build-trace-page.mjs --check

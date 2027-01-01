@@ -4,6 +4,7 @@ import {attributeToolFailure,commandScript} from '../../../plugin/trajectory-too
 import {applyBashSyntax} from '../../../plugin/analysis-view/lib/trace/shared/bash-observer.mjs';
 import {buildTracePayload} from '../../../plugin/analysis-view/lib/trace-build.js';
 import {codeExecutionData} from '../../../plugin/analysis-view/lib/eval/code-data.mjs';
+import {dshCommandEvidence} from '../../../plugin/analysis-view/lib/eval/dsh-command-evidence.mjs';
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -127,7 +128,41 @@ test('portable code views hydrate bounded native feedback after query excerpts a
       assert.equal(JSON.stringify(dataset.payload),before,'Preview hydration preserves source calls and counts');
     }
   } finally {
-    if(!resolve(directory).startsWith(resolve(tmpdir(),'trajectory-code-feedback-')))throw Error('Unexpected cleanup path');
-    rmSync(directory,{recursive:true,force:true});
+    if(resolve(directory).startsWith(resolve(tmpdir(),'trajectory-code-feedback-')))rmSync(directory,{recursive:true,force:true});
   }
+});
+
+test('DSH 0.4 cua_run_code, phaseOf sandbox/runtime codes and bash shell markers work end-to-end', () => {
+  const session = {
+    id: 'dsh04-code', lastSeq: 20,
+    turns: [{ number: 1, steps: [{ number: 1, calls: [
+      { id: 'c1', seq: 2, resultSeq: 3, name: 'cua_run_code', status: 'error', args: { text: JSON.stringify({ code: 'await click()' }) },
+        result: { text: 'sandbox denied', omitted: 0 }, attribution: { code: 'SANDBOX_DENIED', certainty: 'confirmed' } },
+      { id: 'c2', seq: 4, resultSeq: 5, name: 'run_code', status: 'error', args: { text: JSON.stringify({ code: '1+1' }) },
+        result: { text: 'unavailable', omitted: 0 }, attribution: { code: 'CODE_RUN_UNAVAILABLE', certainty: 'confirmed' } },
+    ] }] }],
+  };
+  const data = codeExecutionData(session);
+  assert.equal(data.rows.length, 2);
+  assert.equal(data.rows[0].executor, 'PTC'); assert.equal(data.rows[0].phase, 'access');
+  assert.equal(data.rows[1].phase, 'runtime');
+
+  const bashBg = dshCommandEvidence(
+    { name: 'bash', status: 'returned' },
+    { data: { arguments: JSON.stringify({ command: 'npm run dev' }) } },
+    { data: { message: { content: [{ type: 'text', text: 'listening\n[some output was dropped from memory; full output: /tmp/out.log]\n[still running after 30000ms; moved to background job job-42]' }] } } },
+  );
+  assert.equal(bashBg.source.language, 'bash');
+  assert.equal(bashBg.command.backgroundJobId, 'job-42');
+  assert.equal(bashBg.command.feedback, undefined, 'background promotion alone is not a failure');
+
+  const bashFail = dshCommandEvidence(
+    { name: 'bash', status: 'returned' },
+    { data: { arguments: JSON.stringify({ command: 'false' }) } },
+    { data: { message: { content: [{ type: 'text', text: '[some output was dropped from memory; full output: /tmp/out.log]\n[exit code: 2]' }] } } },
+  );
+  assert.equal(bashFail.command.feedback.exitCode, 2);
+  assert.equal(bashFail.command.feedback.outputDropped, true);
+  assert.equal(bashFail.command.feedback.outputTruncated, true);
+  assert.equal(bashFail.command.feedback.basis, 'dsh-bash-render');
 });

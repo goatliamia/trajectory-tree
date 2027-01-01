@@ -6,6 +6,16 @@ const controlCodes = {
   APPROVAL_REJECTED: ['denied', 'approval'],
   APPROVAL_CANCELLED: ['cancelled', 'approval'],
   APPROVAL_UNAVAILABLE: ['unavailable', 'approval'],
+  SANDBOX_ESCALATION_REJECTED: ['denied', 'approval', 'sandbox-escalation'],
+  SANDBOX_ESCALATION_CANCELLED: ['cancelled', 'approval', 'sandbox-escalation'],
+  SANDBOX_ESCALATION_UNAVAILABLE: ['unavailable', 'approval', 'sandbox-escalation'],
+  AUTO_REVIEW_DENIED: ['denied', 'policy', 'auto-review'],
+  FS_SANDBOX_DENIED: ['blocked', 'policy', 'sandbox-boundary'],
+  SANDBOX_DENIED: ['blocked', 'policy', 'sandbox-boundary'],
+  HOST_NOT_ALLOWED: ['blocked', 'policy', 'host-policy'],
+  PLAN_NOT_ACTIVE: ['blocked', 'policy', 'plan-mode'],
+  APP_ACCESS_DENIED: ['blocked', 'policy', 'app-access'],
+  SYSTEM_INPUT_DENIED: ['blocked', 'policy', 'system-input'],
   HOST_WORKTREE_GUARD: ['blocked', 'policy', 'worktree-isolation'],
   FS_NOT_OBSERVED: ['blocked', 'policy', 'file-observation'],
   FS_STALE_VERSION: ['blocked', 'policy', 'file-version'],
@@ -47,7 +57,7 @@ export function applyApprovalControls(calls, events) {
   for (const event of events) {
     if (event.surfaceOp) continue;
     const value = event.data || {};
-    if (event.type === 'approval/policy') mode = ['ask', 'allow', 'deny'].includes(value.policy) ? value.policy : undefined;
+    if (event.type === 'approval/policy') mode = ['ask', 'never', 'allow', 'deny'].includes(value.policy) ? value.policy : undefined;
     if (event.type === 'approval/asked' && value.id && !asks.has(value.id)) asks.set(value.id, { event, mode });
     if (event.type === 'approval/decided' && value.id && !decisions.has(value.id)) decisions.set(value.id, event);
   }
@@ -87,9 +97,22 @@ export function controlTitle(signal, locale) {
   const labels = { approved: ['已批准', 'Approved'], denied: ['未批准', 'Not approved'],
     blocked: ['策略拦截', 'Policy blocked'], cancelled: ['审批取消', 'Approval cancelled'],
     unavailable: ['审批不可用', 'Approval unavailable'], pending: ['等待审批', 'Awaiting approval'], unknown: ['审批结果未知', 'Approval outcome unknown'] };
-  const reasons = { 'worktree-isolation': ['工作区隔离', 'Worktree isolation'], 'file-observation': ['文件观测保护', 'File observation guard'], 'file-version': ['文件版本保护', 'File version guard'] };
+  const reasons = {
+    'worktree-isolation': ['工作区隔离', 'Worktree isolation'],
+    'file-observation': ['文件观测保护', 'File observation guard'],
+    'file-version': ['文件版本保护', 'File version guard'],
+    'sandbox-boundary': ['沙箱边界拦截', 'Sandbox boundary'],
+    'sandbox-escalation': ['沙箱提权审批', 'Sandbox escalation'],
+    'auto-review': ['自动审核拒绝', 'Auto-review denied'],
+    'host-policy': ['宿主访问策略', 'Host access policy'],
+    'plan-mode': ['计划模式约束', 'Plan mode guard'],
+    'app-access': ['应用访问限制', 'App access policy'],
+    'system-input': ['系统输入限制', 'System input policy'],
+  };
   const label = (labels[signal.state] || labels.unknown)[index];
-  const reason = reasons[signal.reason]?.[index] || (['allow', 'deny'].includes(signal.mode) ? (en ? 'Automatic policy' : '自动审批策略') : '');
+  const reason = reasons[signal.reason]?.[index]
+    || (signal.mode === 'never' ? (en ? 'Never-ask policy' : '不询问自动拒绝策略')
+      : ['allow', 'deny'].includes(signal.mode) ? (en ? 'Automatic policy' : '自动审批策略') : '');
   return label + (reason ? ' · ' + reason : '');
 }
 export function controlSummaryTitle(summary, locale) {

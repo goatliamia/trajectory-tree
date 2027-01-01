@@ -25,7 +25,7 @@
   const $ = id => panel.querySelector('#' + id);
   const scope = document.getElementById('scope');
   const select = $('ce-executor');
-  for (const name of [...new Set(execution.counts.map(row => row.executor))]) select.add(new Option(name,name));
+  for (const name of new Set(execution.counts.map(row => row.executor))) select.add(new Option(name,name));
   let selectedGroup = null, selectedSeq = null, groups = [], rows = [];
   const reason = row => ui(row.attribution?.label ?? (data.failureLabels[row.nativeCode] ?? [row.nativeCode || t('无细分错误码','Unspecified error')])[0]);
   const signal = row => row.attribution?.exception || (row.attribution?.runtimeKind==='exception'

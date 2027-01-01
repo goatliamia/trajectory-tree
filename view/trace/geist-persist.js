@@ -28,7 +28,8 @@
       if (!input.matches('[data-br-layer],[data-actor-layer]') && !managed.includes(name)) return;
       if (name) {
         explicit.add(name);
-        input.checked ? overviewLayers.add(name) : overviewLayers.delete(name);
+        if (input.checked) overviewLayers.add(name);
+        else overviewLayers.delete(name);
       }
       else if (typeof geistActorLayers === 'object') geistActorLayers[input.dataset.actorLayer] = input.checked;
       clearTimeout(timer); timer = setTimeout(save, 120);

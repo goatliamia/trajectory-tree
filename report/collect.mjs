@@ -45,7 +45,7 @@ export async function collectReport(execute, sources, options = {}) {
 export async function collectRecords(execute, source, seqs, { signal } = {}) {
   if (!Array.isArray(seqs) || seqs.length > 30 || seqs.some(n => !Number.isSafeInteger(n) || n < 0 || typeof source.cut === 'number' && n > source.cut)) throw Error('Select at most 30 evidence positions within this cut');
   const rows = [];
-  for (const seq of [...new Set(seqs)]) {
+  for (const seq of new Set(seqs)) {
     signal?.throwIfAborted();
     const dsh = source.host === 'dsh';
     const args = { session: source.session, snapshot: source.snapshot, seq,

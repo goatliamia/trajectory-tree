@@ -19,7 +19,7 @@ function renderContextWindow(row){
   return __ttUi`<div><dt>对应窗口占用</dt><dd>${context?.ratio==null?__ttUi('未记录'):n(context.ratio)+'%'+(context.state==='outside-capacity'?__ttUi(' · 超出容量，待核对'):'')}</dd></div>${context?.used!=null&&context.capacity!=null?__ttUi`<div><dt>已用 / 容量</dt><dd>${n(context.used)} / ${n(context.capacity)}</dd></div>`:''}${context?.basis?__ttUi`<div><dt>窗口记录口径</dt><dd>${e(context.basis)}</dd></div>`:''}${context?.request!=null?__ttUi`<div><dt>关联请求</dt><dd>#${e(context.request)}</dd></div>`:''}`;
 }
 
-export function installEvalViews(container,{expandComparison=false}={}){
+export function installEvalViews(container,{expandComparison: _expandComparison=false}={}){
   const requestedPeriod=Number(new URL(location.href).searchParams.get('period'));
   const common={period:[1,7,30].includes(requestedPeriod)?requestedPeriod:7,project:'all'};
   const requestedLayout=new URL(location.href).searchParams.get('diag_layout');

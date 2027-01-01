@@ -41,10 +41,13 @@ export function configuredContribution(contribution, row) {
   if(row.name==='@deepseek-ai/dsh-system-prompt'&&contribution.name==='harness:identity'&&config.includeHarnessIdentity===false)return false;
   const fsFlags={read:'read',read_image:'readImage',write:'write',edit:'edit',apply_patch:'applyPatch'};
   if(row.name==='@deepseek-ai/dsh-tool-fs'&&fsFlags[key]){
-    if(config[fsFlags[key]]===false)return false;
-    if(key==='apply_patch'&&config.applyPatch!==true)return false;
+    if(key==='apply_patch'){if((config.applyPatch??config.edit)===false)return false;}
+    else if(config[fsFlags[key]]===false)return false;
   }
   if(row.name==='@deepseek-ai/dsh-tool-web'&&key==='web_fetch'&&config.fetch===false)return false;
   if(row.name==='@deepseek-ai/dsh-tool-web'&&key==='web_search'&&config.search===false)return false;
+  if(row.name==='@deepseek-ai/dsh-tool-subagent-control'&&key==='interrupt_agent'&&config.interrupt===false)return false;
+  if(row.name==='@deepseek-ai/dsh-tool-subagent'&&key==='list_subagent_models'&&config.modelDiscovery!==true)return false;
+  if(row.name==='@deepseek-ai/dsh-terminal-panel'&&(key==='user_terminal_list'||key==='user_terminal_read')&&config.readUserTerminals===false)return false;
   return row.status!=='disabled';
 }

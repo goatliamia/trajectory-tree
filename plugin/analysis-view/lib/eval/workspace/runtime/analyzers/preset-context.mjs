@@ -9,6 +9,23 @@ export const textContent = message => (message?.content ?? []).filter(block => b
 const replacement = event => event.surfaceOp && typeof event.surfaceOp === 'object';
 const parseArgs = value => { try { return typeof value === 'string' ? JSON.parse(value) : value ?? {}; } catch { return {}; } };
 const add = (map, key, value = 1) => map.set(key, (map.get(key) ?? 0) + value);
+const resolveSectionText = (section, message) => {
+  if (!section || typeof section !== 'object') return '';
+  if (typeof section.text === 'string') return section.text;
+  if (section.state === 'retired') return '';
+  if (Number.isInteger(section.contentIndex)) {
+    const text = message?.content?.[section.contentIndex]?.text;
+    return typeof text === 'string' ? text : '';
+  }
+  return '';
+};
+const safeEstimateContent = (estimateContent, blocks) => {
+  if (typeof estimateContent !== 'function') return null;
+  const normalized = Array.isArray(blocks)
+    ? blocks.map(block => block && block.type === 'text' && typeof block.text !== 'string' ? { ...block, text: '' } : block)
+    : typeof blocks === 'string' ? [{ type: 'text', text: blocks }] : [];
+  return estimateContent(normalized);
+};
 
 // The preset in the creation header can change before the first turn.
 export function recordedPreset(header, events, through = Infinity) {
@@ -17,11 +34,16 @@ export function recordedPreset(header, events, through = Infinity) {
   return preset ?? 'unrecorded';
 }
 
-export function projectPresetContext(header, events, { deriveEventMessage, foldSurface, estimateMessage, estimateContent, estimateToolsTokens }, {summaryOnly=false,inheritedEventCount}={}) {
+export function projectPresetContext(header, events, { deriveEventMessage, foldSurface, estimateMessage, estimateContent, estimateToolsTokens, projections }, {summaryOnly=false,inheritedEventCount}={}) {
   const bySeq = new Map(events.map(event => [event.seq, event]));
   const first = events.find(event => event.type === 'assistant/message' && !replacement(event));
   if (!first) return null;
-  const seedEnd = Number.isSafeInteger(inheritedEventCount) ? inheritedEventCount-1 : header.isSeeded ? events.find(event => event.type === 'session/end-seed')?.seq ?? Infinity : -1;
+  const inheritedSeed = events.findLast(event => event.type === 'session/end-seed' && event.data?.inherited === true);
+  const legacySeed = header.isSeeded ? events.find(event => event.type === 'session/end-seed' && event.data?.mode !== 'restore' && event.data?.inherited !== false) : null;
+  const seedEnd = Number.isSafeInteger(inheritedEventCount) ? inheritedEventCount - 1
+    : inheritedSeed ? inheritedSeed.seq
+    : header.isSeeded ? legacySeed?.seq ?? Infinity
+    : -1;
   const tools = new Map(), skills = new Map(), calls = new Map(), dispatches = new Set(), evidence = new Map(), skillLoads=new Set();
   const tool = name => { if (!tools.has(name)) tools.set(name, { name, calls: 0, requests: 0, versions: new Set(), seq: null, firstCall: null }); return tools.get(name); };
   const skill = name => { if (!skills.has(name)) skills.set(name, { name, catalogs: 0, loads: 0, seq: null, path: null, loadEvents:[] }); return skills.get(name); };
@@ -110,7 +132,7 @@ export function projectPresetContext(header, events, { deriveEventMessage, foldS
         add(reduced, key, estimateMessage(msg));
       }
       compactions.push({ seq: event.seq, startSeq: start?.seq ?? event.seq, turn: start?.data.turn ?? turn, time: event.time,
-        summaryTokens: estimateContent(d.summary ?? []), originalTokens: d.shadowedTokenCount ?? null,
+        summaryTokens: safeEstimateContent(estimateContent, d.summary ?? []), originalTokens: d.shadowedTokenCount ?? null,
         messages: d.shadowedSeqs?.length ?? null, reduced: [...reduced].map(([name, tokens]) => ({ name, tokens })),
         preview: summary.slice(0, 500), evidence: keep(event, { summary, shadowedRange: d.shadowedRange, shadowedSeqs: d.shadowedSeqs, provider: d.provider, model: d.model }) });
     }
@@ -121,7 +143,7 @@ export function projectPresetContext(header, events, { deriveEventMessage, foldS
   // Seeded histories already contain prior work; do not call their first response a new-session baseline.
   if (!summaryOnly && contiguous && !header.isSeeded && !header.delegationDepth) {
     try {
-      const prefix = events.filter(event => event.seq < first.seq), surface = foldSurface(prefix);
+      const prefix = events.filter(event => event.seq < first.seq), surface = projections ? foldSurface(prefix, projections) : foldSurface(prefix);
       const headerEvent = prefix.findLast(event => event.type === 'request/header');
       const categories = Object.fromEntries(presetContextCategories.map(([key]) => [key, 0]));
       for (const seq of surface.nodes) {
@@ -136,7 +158,10 @@ export function projectPresetContext(header, events, { deriveEventMessage, foldS
         const paths = (source.changes ?? []).map(change => change.path).filter(Boolean);
         const item = { category, producer: source.kind ?? 'unrecorded', recordedPlugin: source.plugin ?? null, name: paths.join('、') || (category === 'system' ? '系统提示' : category === 'catalog' ? 'Skill 目录' : source.plugin ?? source.kind ?? '其他补充'),
           seq: event.seq, hash: contentHash(body), tokens, chars: body.length, preview: body.slice(0, 420), paths,
-          sections: (source.sections ?? []).map(section => ({ name: section.name, text: section.text, tokens: estimateContent([{type:'text',text:section.text}]) })),
+          sections: (source.sections ?? []).map(section => {
+            const text = resolveSectionText(section, message);
+            return { name: section.name, ...(section.state ? { state: section.state } : {}), text, tokens: safeEstimateContent(estimateContent, text ? [{ type: 'text', text }] : []) };
+          }),
           truncated: /Workspace instruction budget[^\n]*:.*(?:truncated|omitted)/.test(body),
           evidence: keep(event, { source, text: body }) };
         initial.items.push(item);

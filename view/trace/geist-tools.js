@@ -250,20 +250,9 @@
   const geistResultsBindBase = reviewBind;
   reviewBind = function() { geistResultsBindBase(); geistBindResults(); };
 
-  function geistTimingLayer(t, step, mapTime, base, interactive = false) {
-    if (!overviewLayers.has('duration')) return '';
+  function geistTimingLayer() {
     // 褐色时段标记在总览与路径都撤掉:路径看构成条,总览看柱与结果,重复。
     return '';
-    const stats = geistStatsByStep.get(t.number + ':' + step.number), timing = toolTiming(stats, step);
-    if (timing.status !== 'measured' || !timing.spans.length) return '';
-    let body = '';
-    for (const span of timing.spans) {
-      const a = mapTime(span.start), b = mapTime(span.end);
-      body += '<path d="M' + a + ' ' + (base + 3) + 'H' + Math.max(a + .6, b) + '" class="geist-tool-time"/>';
-    }
-    const a = mapTime(step.start), b = mapTime(step.end);
-    if (interactive) body += '<rect x="' + a + '" y="' + (base + 1) + '" width="' + Math.max(1, b - a) + '" height="6" fill="transparent"/>';
-    return brGroup('class="geist-tool-timing"' + (interactive ? ' data-tool-timing="' + t.number + ':' + step.number + '"' : ' style="pointer-events:none" tabindex="-1"'), body, ui('工具执行覆盖 ') + preciseTime(timing.coverage) + ui('；各调用累计 ') + preciseTime(timing.cumulative) + (timing.partial ? ui('；图中只展示已列出的调用区间') : ''));
   }
   function geistOpenTiming(number, stepNumber) {
     const t = brRound(number), step = t.steps.find(s => s.number === stepNumber);

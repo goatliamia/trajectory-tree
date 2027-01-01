@@ -58,7 +58,7 @@ function queryPatterns(query) {
   const terms = [...query.matchAll(/"([^"]+)"|“([^”]+)”|[^\s"“”]+/gu)]
     .map(match => (match[1] ?? match[2] ?? match[0]).trim()).filter(Boolean);
   return [...new Set(terms.length ? terms : [query])].map(term =>
-    new RegExp(term.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&"), "iu"));
+    new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu"));
 }
 
 function matchRanges(text, patterns) {

@@ -118,7 +118,7 @@ export class TraceResources {
   }
   dispose() {
     clearTimeout(this.timer);
-    for (const key of [...this.entries.keys()]) this.remove(key);
+    for (const key of Array.from(this.entries.keys())) this.remove(key);
     this.main.dispose(); this.actors.dispose(); this.children.dispose();
     this.encoding.dispose();
   }

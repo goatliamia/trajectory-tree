@@ -94,6 +94,5 @@ try{
  console.log('View entry passed: native input preserved, bundled assets, exact-file localhost serving, read-only routes and cancellation.');
 }finally{
  serving?.close();
- if(!resolve(directory).startsWith(resolve(tmpdir(),'trajectory-view-test-')))throw Error('Unexpected test cleanup path');
- await rm(directory,{recursive:true,force:true});
+ if(resolve(directory).startsWith(resolve(tmpdir(),'trajectory-view-test-')))await rm(directory,{recursive:true,force:true});
 }

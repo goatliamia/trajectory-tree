@@ -26,11 +26,6 @@ export function renderOverlapExamples(payload,selected='trigger'){
   <details class="overlap-example-method"><summary>为什么列出这一项</summary><p>${example.id==='repetition'?'同一条工具长句经大小写、空格与标点规范化后，完整出现在 Skill 正文中。':`动作与具体对象同时匹配${pair.evidence.conflicts.length?'，并检出相反的修改约束':''}。命中的对象表达：${e(pair.evidence.objects.join('、'))}。`}</p><p>程序提供核对线索，最终是否合并需结合正文职责判断。官方 Skill 之间不做比较。</p></details></section>`;
 }
 
-function exampleSummaries(payload){
-  if(!payload?.synthetic)return '';
-  return `<div class="overlap-example-overview"><div class="overlap-demo-heading"><span class="demo-label">演示案例</span><span>以下示例不计入本地结果</span></div><div class="overlap-example-cards">${payload.examples.map((row,index)=>`<button data-skill-action="show-overlap-example" data-example="${row.id}"><span class="example-number">0${index+1}</span><strong>${e(row.title)}</strong><p>${e(copy[row.id].summary)}</p><span class="example-open">原文与判断依据 <b>↗</b></span></button>`).join('')}</div></div>`;
-}
-
 export function renderOverlapOverview(){
   return '<section class="co-skill-entry"><div><span class="visual-kicker">当前预设 · 加载项</span><h3>上下文重合</h3><p>把 Skill 和项目指令、系统提示、工具说明一起对照。</p></div><button class="text-action" data-skill-action="context-overlap">查看相同片段与来源 ↗</button></section>';
 }

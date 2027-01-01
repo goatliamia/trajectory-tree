@@ -52,7 +52,7 @@
       geistPlaceFileStatus();
     }
     // 每次重绘都会重建图例元素;不重新收进来,它们就留在外面,点"收起"收掉的只是一个空盒子。
-    for (const element of [...caption.children]) {
+    for (const element of Array.from(caption.children)) {
       if (element === legend) continue;
       if (element.matches('.br-key,.review-overlay-key')) legend.append(element);
     }
@@ -84,7 +84,8 @@
     if (layers && !layers.querySelector('[data-br-layer="goal"]')) {
       layers.insertAdjacentHTML('beforeend', '<label class="br-layer"><input type="checkbox" data-br-layer="goal"' + (overviewLayers.has('goal') ? ' checked' : '') + ui('>目标</label>'));
       layers.querySelector('[data-br-layer="goal"]').onchange = event => {
-        event.target.checked ? overviewLayers.add('goal') : overviewLayers.delete('goal');
+        if (event.target.checked) overviewLayers.add('goal');
+        else overviewLayers.delete('goal');
         renderOverview();
       };
     }

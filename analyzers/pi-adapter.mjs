@@ -44,7 +44,10 @@ function piCompositionAccumulator() {
     if (message.role === 'system') {
       stable = null;
       system += text(message.content);
-      for (const [key, value] of Object.entries(message.sections || {})) value == null ? sections.delete(key) : sections.set(key, value);
+      for (const [key, value] of Object.entries(message.sections || {})) {
+        if (value == null) sections.delete(key);
+        else sections.set(key, value);
+      }
       for (const tool of message.toolsAdded || []) tools.set((tool.namespace || '') + ':' + tool.name, tool);
       for (const tool of message.toolsRemoved || []) tools.delete((tool.namespace || '') + ':' + tool.name);
     } else if (message.role === 'user') {

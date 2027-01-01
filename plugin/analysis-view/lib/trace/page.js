@@ -834,19 +834,25 @@ function editPreview(before, after) {
 }
 function describeCall(call) {
   const args = insightJSON(call.args) || {}, result = insightJSON(call.result);
-  const target = call.target || args.file_path || args.path || args.filePath || '';
-  const file = insightFile(target), text = call.result?.text || '', name = call.name || ui('工具');
+  const name = call.name || ui('工具');
+  const patchPaths = name === 'apply_patch' && typeof args.input === 'string'
+    ? [...args.input.matchAll(/^\*\*\* (?:Add|Update|Delete) File:\s*(.+)$/gm)].map(m => m[1].trim()).filter(Boolean)
+    : [];
+  const target = call.target || args.file_path || args.path || args.filePath || patchPaths[0] || '';
+  const file = insightFile(target), text = call.result?.text || '';
   let title = ui('调用 ') + name, outcome = '', detail = '', preview = null;
-  if (['read', 'read_file', 'read_text_file', 'read_image'].includes(name)) {
+  if (['read', 'read_file', 'read_text_file', 'read_image'].includes(name) || (name === 'str_replace_editor' && args.command === 'view')) {
     title = (name === 'read_image' ? ui('查看图片 ') : ui('读取 ')) + (file || ui('文件'));
     const range = text.match(/Showing lines (\d+)-(\d+) of (\d+)/);
     if (range) outcome = ui('返回第 ') + range[1] + '–' + range[2] + ui(' 行，文件共 ') + range[3] + ui(' 行。');
     else if (/<type>file<\/type>/.test(text)) outcome = ui('返回了文件内容。');
     if (Number.isFinite(args.offset)) detail = ui('请求从第 ') + args.offset + ui(' 行开始') + (Number.isFinite(args.limit) ? ui('，最多 ') + args.limit + ui(' 行') : '');
-  } else if (['edit', 'write', 'write_file', 'apply_patch', 'multi_edit'].includes(name)) {
-    title = (name === 'write' || name === 'write_file' ? ui('写入 ') : ui('修改 ')) + (file || ui('文件'));
-    if (/\b(?:updated|written|created) successfully\b|Successfully (?:wrote|updated|applied)/i.test(text)) outcome = ui('工具确认文件已更新。');
+  } else if (['edit', 'write', 'write_file', 'apply_patch', 'multi_edit', 'str_replace_editor'].includes(name)) {
+    const isCreate = name === 'write' || name === 'write_file' || (name === 'str_replace_editor' && args.command === 'create');
+    title = (isCreate ? ui('写入 ') : ui('修改 ')) + (file || ui('文件')) + (name === 'apply_patch' && patchPaths.length > 1 ? ui(' 等 ') + patchPaths.length + ui(' 个文件') : '');
+    if (/\b(?:updated|written|created) successfully\b|Successfully (?:wrote|updated|applied)|^(?:Added|Updated|Deleted|Moved):/im.test(text)) outcome = ui('工具确认文件已更新。');
     if (name === 'edit') preview = editPreview(args.old_string, args.new_string);
+    else if (name === 'str_replace_editor' && args.command === 'str_replace') preview = editPreview(args.old_str, args.new_str ?? '');
     if (preview) detail = args.replace_all ? ui('替换所有匹配片段') : ui('替换指定文本片段');
   } else if (name === 'trajectory_read' || name === 'session_event_read') {
     const range = result?.requested;
@@ -857,14 +863,16 @@ function describeCall(call) {
     const event = result?.events?.find(e => e.seq === args.seq);
     if (event) detail = ui('目标记录 #') + event.seq + '：' + ({ 'user/message': ui('用户消息'), 'assistant/message': ui('模型回复'), 'tool/call': ui('工具调用'), 'tool/result': ui('工具返回'), 'agent/inbox/spliced': ui('待处理消息队列变更') }[event.type] || event.type);
   } else if (['trajectory_search', 'session_search', 'session_event_search', 'web_search', 'grep', 'glob'].includes(name)) {
-    const query = args.query ?? args.pattern ?? args.q ?? '';
+    const query = Array.isArray(args.queries)
+      ? args.queries.filter(v => typeof v === 'string').join(' / ')
+      : (args.query ?? args.pattern ?? args.q ?? '');
     title = (name.startsWith('trajectory') || name.startsWith('session') ? ui('搜索会话') : name === 'web_search' ? ui('搜索网页') : ui('查找文件内容')) +
       (query ? '“' + insightText(query, 55) + '”' : '');
     if (Number.isFinite(result?.hitCount)) outcome = ui('命中 ') + result.hitCount + ui(' 条') + (Number.isFinite(result.returned) ? ui('，本次返回 ') + result.returned + ui(' 条') : '') + '。';
     else if (Number.isFinite(result?.returned)) outcome = ui('本次返回 ') + result.returned + ui(' 条结果。');
     const hit = result?.items?.find(item => typeof item.text === 'string' && item.text.trim());
     if (hit) detail = ui('命中摘录：') + insightText(hit.text, 100);
-  } else if (['pwsh', 'bash', 'run_code'].includes(name)) {
+  } else if (['pwsh', 'bash', 'run_code', 'cua_run_code'].includes(name)) {
     const command = args.command || args.code || '';
     const read = commandSubject(command, 'Get-Content'), path = commandArgument(command, 'Path'), pattern = commandArgument(command, 'Pattern');
     if (/\bSelect-String\b/i.test(command) && pattern) title = ui('查找“') + insightText(pattern, 45) + '”' + (path ? ' · ' + insightFile(path) : '');
@@ -906,6 +914,10 @@ function describeCall(call) {
   } else if (name === 'trajectory_trace') {
     title = ui('查看会话谱系');
     outcome = insightDigest(result, text);
+  } else if (name === 'cordis_inspect') {
+    title = args.query ? ui('查询运行时状态') : ui('查看可用查询');
+    if (args.query) detail = ui('查询：') + insightText(typeof args.query === 'string' ? args.query : JSON.stringify(args.query), 100);
+    outcome = insightDigest(result?.data ?? result, text);
   } else if (name === 'cordis_inspect_query') {
     title = ui('查询运行时状态');
     if (args.query) detail = ui('查询：') + insightText(typeof args.query === 'string' ? args.query : JSON.stringify(args.query), 100);
@@ -924,8 +936,15 @@ function describeCall(call) {
     outcome = ({
       FS_NOT_OBSERVED: ui('修改被拦住：还没有读取过目标文件，需要先读再改。'),
       FS_STALE_VERSION: ui('修改被拦住：文件在上次读取后发生了变化，需要重新读取。'),
+      FS_SANDBOX_DENIED: ui('沙箱边界拦截了本次文件访问。'),
+      SANDBOX_DENIED: ui('沙箱边界拦截了本次操作。'),
+      SANDBOX_ESCALATION_REJECTED: ui('沙箱提权申请未获批准。'),
+      SANDBOX_ESCALATION_CANCELLED: ui('沙箱提权审批已取消。'),
+      SANDBOX_ESCALATION_UNAVAILABLE: ui('当前无法发起沙箱提权审批。'),
+      AUTO_REVIEW_DENIED: ui('自动审核策略拒绝了本次调用。'),
       TOOL_TIMEOUT: ui('操作等待超时，未取得正常返回。'),
       SESSION_QUERY_PERSISTENCE_FAILED: ui('历史存储服务报错，本次读取没有完成。'),
+      ABORTED_BEFORE_DISPATCH: ui('执行前已被取消，工具没有实际启动。'),
       TOOL_ABORTED_BEFORE_DISPATCH: ui('执行前已被取消，工具没有实际启动。'),
     })[code] || (ui('工具报错：') + insightText(text.replace(/^Error:\s*/i, '') || call.error?.message || code || ui('没有错误说明'), 130));
     if (preview) detail = ui('原计划') + detail;
@@ -984,6 +1003,16 @@ const controlCodes = {
   APPROVAL_REJECTED: ['denied', 'approval'],
   APPROVAL_CANCELLED: ['cancelled', 'approval'],
   APPROVAL_UNAVAILABLE: ['unavailable', 'approval'],
+  SANDBOX_ESCALATION_REJECTED: ['denied', 'approval', 'sandbox-escalation'],
+  SANDBOX_ESCALATION_CANCELLED: ['cancelled', 'approval', 'sandbox-escalation'],
+  SANDBOX_ESCALATION_UNAVAILABLE: ['unavailable', 'approval', 'sandbox-escalation'],
+  AUTO_REVIEW_DENIED: ['denied', 'policy', 'auto-review'],
+  FS_SANDBOX_DENIED: ['blocked', 'policy', 'sandbox-boundary'],
+  SANDBOX_DENIED: ['blocked', 'policy', 'sandbox-boundary'],
+  HOST_NOT_ALLOWED: ['blocked', 'policy', 'host-policy'],
+  PLAN_NOT_ACTIVE: ['blocked', 'policy', 'plan-mode'],
+  APP_ACCESS_DENIED: ['blocked', 'policy', 'app-access'],
+  SYSTEM_INPUT_DENIED: ['blocked', 'policy', 'system-input'],
   HOST_WORKTREE_GUARD: ['blocked', 'policy', 'worktree-isolation'],
   FS_NOT_OBSERVED: ['blocked', 'policy', 'file-observation'],
   FS_STALE_VERSION: ['blocked', 'policy', 'file-version'],
@@ -1025,7 +1054,7 @@ function applyApprovalControls(calls, events) {
   for (const event of events) {
     if (event.surfaceOp) continue;
     const value = event.data || {};
-    if (event.type === 'approval/policy') mode = ['ask', 'allow', 'deny'].includes(value.policy) ? value.policy : undefined;
+    if (event.type === 'approval/policy') mode = ['ask', 'never', 'allow', 'deny'].includes(value.policy) ? value.policy : undefined;
     if (event.type === 'approval/asked' && value.id && !asks.has(value.id)) asks.set(value.id, { event, mode });
     if (event.type === 'approval/decided' && value.id && !decisions.has(value.id)) decisions.set(value.id, event);
   }
@@ -1065,9 +1094,22 @@ function controlTitle(signal, locale) {
   const labels = { approved: ['已批准', 'Approved'], denied: ['未批准', 'Not approved'],
     blocked: ['策略拦截', 'Policy blocked'], cancelled: ['审批取消', 'Approval cancelled'],
     unavailable: ['审批不可用', 'Approval unavailable'], pending: ['等待审批', 'Awaiting approval'], unknown: ['审批结果未知', 'Approval outcome unknown'] };
-  const reasons = { 'worktree-isolation': ['工作区隔离', 'Worktree isolation'], 'file-observation': ['文件观测保护', 'File observation guard'], 'file-version': ['文件版本保护', 'File version guard'] };
+  const reasons = {
+    'worktree-isolation': ['工作区隔离', 'Worktree isolation'],
+    'file-observation': ['文件观测保护', 'File observation guard'],
+    'file-version': ['文件版本保护', 'File version guard'],
+    'sandbox-boundary': ['沙箱边界拦截', 'Sandbox boundary'],
+    'sandbox-escalation': ['沙箱提权审批', 'Sandbox escalation'],
+    'auto-review': ['自动审核拒绝', 'Auto-review denied'],
+    'host-policy': ['宿主访问策略', 'Host access policy'],
+    'plan-mode': ['计划模式约束', 'Plan mode guard'],
+    'app-access': ['应用访问限制', 'App access policy'],
+    'system-input': ['系统输入限制', 'System input policy'],
+  };
   const label = (labels[signal.state] || labels.unknown)[index];
-  const reason = reasons[signal.reason]?.[index] || (['allow', 'deny'].includes(signal.mode) ? (en ? 'Automatic policy' : '自动审批策略') : '');
+  const reason = reasons[signal.reason]?.[index]
+    || (signal.mode === 'never' ? (en ? 'Never-ask policy' : '不询问自动拒绝策略')
+      : ['allow', 'deny'].includes(signal.mode) ? (en ? 'Automatic policy' : '自动审批策略') : '');
   return label + (reason ? ' · ' + reason : '');
 }
 function controlSummaryTitle(summary, locale) {
@@ -1451,8 +1493,70 @@ function compactDiff(rows, context = 3) {
 
 const patchHunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
+function metaDiffRows(diffs) {
+  if (!Array.isArray(diffs) || !diffs.length) return null;
+  const rows = [];
+  const multiple = diffs.length > 1;
+  for (const item of diffs) {
+    if (!item || typeof item !== 'object') continue;
+    const hasOld = typeof item.oldText === 'string';
+    const hasNew = typeof item.newText === 'string';
+    if (!hasOld && !hasNew) continue;
+    const before = hasOld ? item.oldText : '';
+    const after = hasNew ? item.newText : '';
+    if (before === '' && after === '') continue;
+    const chunk = changedLines(before, after);
+    if (!chunk.some(r => r.kind === 'add' || r.kind === 'remove')) continue;
+    if (multiple && typeof item.path === 'string' && item.path) rows.push({ kind: 'hunk', text: item.path });
+    rows.push(...(multiple ? compactDiff(chunk) : chunk));
+  }
+  return rows.some(row => row.kind === 'add' || row.kind === 'remove') ? rows : null;
+}
+
+function applyPatchDiffRows(text) {
+  if (typeof text !== 'string') return null;
+  let lines = text.trim().split(/\r?\n/);
+  if (lines.length >= 4 && /^<<['"]?EOF['"]?$/.test(lines[0].trim()) && lines.at(-1).trim().endsWith('EOF')) {
+    lines = lines.slice(1, -1);
+  }
+  if (!lines.length || lines[0].trim() !== '*** Begin Patch') return null;
+  const rows = [];
+  let mode = null, after = 1;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i], trimmed = line.trim();
+    if (trimmed === '*** End Patch') break;
+    if (trimmed === '*** End of File') { rows.push({ kind: 'meta', text: trimmed }); continue; }
+    if (line.startsWith('*** Add File: ')) {
+      mode = 'add'; after = 1; rows.push({ kind: 'meta', text: line }); continue;
+    }
+    if (line.startsWith('*** Update File: ')) {
+      mode = 'update'; rows.push({ kind: 'meta', text: line }); continue;
+    }
+    if (line.startsWith('*** Move to: ')) {
+      rows.push({ kind: 'meta', text: line }); continue;
+    }
+    if (line.startsWith('*** Delete File: ')) {
+      mode = 'delete'; rows.push({ kind: 'meta', text: line }); continue;
+    }
+    if (mode === 'add' && line.startsWith('+')) {
+      rows.push({ kind: 'add', before: null, after: after++, text: line.slice(1) });
+    } else if (mode === 'update') {
+      if (line.startsWith('@@')) { rows.push({ kind: 'hunk', text: line }); continue; }
+      const kind = ({ ' ': 'same', '+': 'add', '-': 'remove' })[line[0]];
+      if (kind) rows.push({ kind, before: null, after: null, text: line.slice(1) });
+    }
+  }
+  return rows.some(row => row.kind === 'add' || row.kind === 'remove' || (row.kind === 'meta' && row.text.startsWith('*** Delete File:'))) ? rows : null;
+}
+
 function recordedDiffRows(change) {
+  if (!change || typeof change !== 'object') return null;
+  if (Array.isArray(change.meta?.diffs)) return metaDiffRows(change.meta.diffs);
+  if (Array.isArray(change.diffs)) return metaDiffRows(change.diffs);
+  if (typeof change.oldText === 'string' || typeof change.newText === 'string') return metaDiffRows([change]);
   if (!change.diff?.text) return null;
+  const applyPatch = applyPatchDiffRows(change.diff.text);
+  if (applyPatch) return applyPatch;
   const lines = change.diff.text.split(/\r?\n/);
   if (lines.at(-1) === '') lines.pop();
   const type = change.kind?.type;
@@ -3075,7 +3179,7 @@ function fileChangeHistory(operations, path) {
   }
 
   let brSelected=null;
-  const brToolNames={edit:ui('修改'),write:ui('写入'),read:ui('读取'),pwsh:ui('命令'),bash:ui('命令'),grep:ui('搜索'),glob:ui('查找'),cordis_inspect_query:ui('运行时查询'),session_search:ui('历史查询'),session_event_search:ui('事件查询'),run_code:ui('执行代码'),send_message:ui('发送消息'),list_agents:ui('查看子任务')};
+  const brToolNames={edit:ui('修改'),write:ui('写入'),read:ui('读取'),apply_patch:ui('应用补丁'),str_replace_editor:ui('编辑文件'),pwsh:ui('命令'),bash:ui('命令'),grep:ui('搜索'),glob:ui('查找'),cordis_inspect:ui('运行时查询'),cordis_inspect_query:ui('运行时查询'),session_search:ui('历史查询'),session_event_search:ui('事件查询'),run_code:ui('执行代码'),cua_run_code:ui('桌面代码'),subagent:ui('委派子任务'),subagent_fork:ui('分叉子任务'),send_message:ui('发送消息'),list_agents:ui('查看子任务'),document_render:ui('渲染文档'),document_convert:ui('转换文档'),document_recalculate:ui('重算表格'),team_task_create:ui('创建团队任务'),team_task_list:ui('查看团队任务'),team_task_get:ui('读取团队任务'),team_task_update:ui('更新团队任务'),enter_worktree:ui('进入工作树'),exit_worktree:ui('退出工作树'),change_host:ui('切换宿主')};
   const brName=n=>brToolNames[n]||(n?shorten(n,18):ui('工具'));
   const brRound=n=>session.turns.find(t=>t.number===n);
   const brGroup=(attrs,body,title)=>`<g ${attrs} data-branch-action role="button" tabindex="0"><title>${esc(title)}</title>${body}</g>`;
@@ -3083,7 +3187,8 @@ function fileChangeHistory(operations, path) {
   const brCheck=(x,y)=>traceSymbolMark('returned',x,y);
   function brCap(x,y,condition=''){
     const control = toolControls({status:'error',error:{code:condition}})[0];
-    return traceSymbolMark(control ? 'policy' : /TIMEOUT$/.test(condition) ? 'timeout' : 'error', x, y, control?.state || (/TIMEOUT$/.test(condition) ? 'timeout' : 'error'));
+    const isTimeout = String(condition).endsWith('TIMEOUT');
+    return traceSymbolMark(control ? 'policy' : isTimeout ? 'timeout' : 'error', x, y, control?.state || (isTimeout ? 'timeout' : 'error'));
   }
   function brEpisodeName(e){
     if(e.condition==='FS_NOT_OBSERVED'||e.condition==='FS_STALE_VERSION')return ui('修改 ×')+e.failedCount;
@@ -3128,14 +3233,14 @@ function fileChangeHistory(operations, path) {
     if(!plotOnly){
       $('turn-heading').innerHTML=ui`<div class="overview-heading"><div class="overview-heading-main"><strong>执行全景</strong><span>${turns.length} 轮</span></div><div class="overview-heading-meta"><span>${clock(turns[0].start).slice(0,5)} — ${clock(endOf(turns.at(-1))).slice(0,5)}</span><i></i><span>${traceSpanOnly ? ui('记录跨度') : ui('执行')} ${dur(active)}</span></div></div><div class="ov-controls"><div class="ov-layer-checks">${Object.entries(focusNames).map(([id,name])=>`<label class="ov-layer-check"><input type="checkbox" data-br-layer="${id}" ${overviewLayers.has(id)?'checked':''}><span>${name}</span></label>`).join('')}</div><span class="spacer"></span><button class="ov-focus-rule" id="br-rules">图例与规则 ↗</button><div class="ov-zoom"><button id="ov-zoom-out" aria-label="缩小时间轴" ${overviewScale<=1?'disabled':''}>−</button><button id="ov-fit">${overviewScale===1?ui('全览'):overviewScale.toFixed(overviewScale<10?1:0)+'×'}</button><button id="ov-zoom-in" aria-label="放大时间轴" ${overviewScale>=1024?'disabled':''}>＋</button></div></div><div class="br-key"><span><svg aria-hidden="true" viewBox="0 0 29 14"><path d="M1 11 C7 11 5 3 11 3 H19 C24 3 23 11 28 11" class="br-connector"/></svg>行动</span><span><svg aria-hidden="true" viewBox="0 0 29 14"><path d="M1 12 Q6 12 9 3 H27 M1 12 Q7 12 11 8 H23" class="br-connector"/></svg>并行 / 委派</span><span class="br-key-error">⊣ 拦截　◷ 超时　× 报错</span><span class="br-key-return">↻✓ 原操作后续成功</span><span>? 后续未确认</span><span class="br-key-item"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="2" y="2.5" width="8" height="7" rx="1.5" class="br-glyph"/></svg>文件对象</span><span class="br-key-item"><svg aria-hidden="true" viewBox="0 0 14 10"><path d="M1 9 C5 9 4 3 8 3 H13" class="br-glyph"/></svg>子代理支线</span><span class="br-key-item"><svg aria-hidden="true" viewBox="0 0 12 12"><rect x="1.5" y="6" width="9" height="4" class="br-glyph" opacity=".45"/></svg>上下文总趋势</span><span class="br-key-note">${detail?ui('枝条按实际时间展开'):ui('事件标记 · 点击展开')}</span></div>`;
       $('br-rules').onclick=spShowSource;
-      $('turn-heading').querySelectorAll('[data-br-layer]').forEach(el=>el.onchange=()=>{el.checked?overviewLayers.add(el.dataset.brLayer):overviewLayers.delete(el.dataset.brLayer);renderOverview();});
+      $('turn-heading').querySelectorAll('[data-br-layer]').forEach(el=>el.onchange=()=>{if(el.checked)overviewLayers.add(el.dataset.brLayer);else overviewLayers.delete(el.dataset.brLayer);renderOverview();});
       $('ov-zoom-in').onclick=()=>setOverviewScale(overviewScale*1.8);$('ov-zoom-out').onclick=()=>setOverviewScale(overviewScale/1.8);$('ov-fit').onclick=()=>setOverviewScale(1);
     $('graph-caption').innerHTML='<div class="tl-readout" id="tl-readout"></div><div class="br-key"></div>';
       const layerBox=document.createElement('div');
       layerBox.className='br-layers';
       layerBox.innerHTML=[['failures',ui('失败')],['duration',ui('耗时')],['interruptions',ui('停顿与再试')],['context',ui('上下文变化')],['files',ui('文件')]].map(([key,label])=>`<label class="br-layer"><input type="checkbox" data-br-layer="${key}" ${overviewLayers.has(key)?'checked':''}>${label}</label>`).join('');
       $('graph-caption').prepend(layerBox);
-      layerBox.querySelectorAll('[data-br-layer]').forEach(el=>{el.onchange=()=>{el.checked?overviewLayers.add(el.dataset.brLayer):overviewLayers.delete(el.dataset.brLayer);renderOverview();};});
+      layerBox.querySelectorAll('[data-br-layer]').forEach(el=>{el.onchange=()=>{if(el.checked)overviewLayers.add(el.dataset.brLayer);else overviewLayers.delete(el.dataset.brLayer);renderOverview();};});
       tlReadout(tlLastReadout||ui('细分叉标出受阻与后续结果；放大主线可以看到当时在做什么。'),tlAction);
     }
     reviewRetriesNow=[];let html='';let bottom=base+42;
@@ -3948,7 +4053,7 @@ function layoutAgentForks(items, { left, right, measure, labelOf, expanded = nul
       geistPlaceFileStatus();
     }
     // 每次重绘都会重建图例元素;不重新收进来,它们就留在外面,点"收起"收掉的只是一个空盒子。
-    for (const element of [...caption.children]) {
+    for (const element of Array.from(caption.children)) {
       if (element === legend) continue;
       if (element.matches('.br-key,.review-overlay-key')) legend.append(element);
     }
@@ -3980,7 +4085,8 @@ function layoutAgentForks(items, { left, right, measure, labelOf, expanded = nul
     if (layers && !layers.querySelector('[data-br-layer="goal"]')) {
       layers.insertAdjacentHTML('beforeend', '<label class="br-layer"><input type="checkbox" data-br-layer="goal"' + (overviewLayers.has('goal') ? ' checked' : '') + ui('>目标</label>'));
       layers.querySelector('[data-br-layer="goal"]').onchange = event => {
-        event.target.checked ? overviewLayers.add('goal') : overviewLayers.delete('goal');
+        if (event.target.checked) overviewLayers.add('goal');
+        else overviewLayers.delete('goal');
         renderOverview();
       };
     }
@@ -4248,20 +4354,9 @@ function layoutAgentForks(items, { left, right, measure, labelOf, expanded = nul
   const geistResultsBindBase = reviewBind;
   reviewBind = function() { geistResultsBindBase(); geistBindResults(); };
 
-  function geistTimingLayer(t, step, mapTime, base, interactive = false) {
-    if (!overviewLayers.has('duration')) return '';
+  function geistTimingLayer() {
     // 褐色时段标记在总览与路径都撤掉:路径看构成条,总览看柱与结果,重复。
     return '';
-    const stats = geistStatsByStep.get(t.number + ':' + step.number), timing = toolTiming(stats, step);
-    if (timing.status !== 'measured' || !timing.spans.length) return '';
-    let body = '';
-    for (const span of timing.spans) {
-      const a = mapTime(span.start), b = mapTime(span.end);
-      body += '<path d="M' + a + ' ' + (base + 3) + 'H' + Math.max(a + .6, b) + '" class="geist-tool-time"/>';
-    }
-    const a = mapTime(step.start), b = mapTime(step.end);
-    if (interactive) body += '<rect x="' + a + '" y="' + (base + 1) + '" width="' + Math.max(1, b - a) + '" height="6" fill="transparent"/>';
-    return brGroup('class="geist-tool-timing"' + (interactive ? ' data-tool-timing="' + t.number + ':' + step.number + '"' : ' style="pointer-events:none" tabindex="-1"'), body, ui('工具执行覆盖 ') + preciseTime(timing.coverage) + ui('；各调用累计 ') + preciseTime(timing.cumulative) + (timing.partial ? ui('；图中只展示已列出的调用区间') : ''));
   }
   function geistOpenTiming(number, stepNumber) {
     const t = brRound(number), step = t.steps.find(s => s.number === stepNumber);
@@ -4774,7 +4869,8 @@ function layoutAgentForks(items, { left, right, measure, labelOf, expanded = nul
       if (!input.matches('[data-br-layer],[data-actor-layer]') && !managed.includes(name)) return;
       if (name) {
         explicit.add(name);
-        input.checked ? overviewLayers.add(name) : overviewLayers.delete(name);
+        if (input.checked) overviewLayers.add(name);
+        else overviewLayers.delete(name);
       }
       else if (typeof geistActorLayers === 'object') geistActorLayers[input.dataset.actorLayer] = input.checked;
       clearTimeout(timer); timer = setTimeout(save, 120);

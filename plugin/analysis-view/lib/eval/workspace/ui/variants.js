@@ -12,7 +12,6 @@ const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 const n=value=>value==null?__ttUi('待组装'):value>=1000?(value/1000).toFixed(1)+'k':Math.round(value).toLocaleString('zh-CN');
 const num=value=>Number(value??0).toLocaleString('zh-CN');
 const keys=['system','instructions','tools','skills','injections'];
-const titles={system:__ttUi('系统提示'),instructions:'AGENTS.md',tools:__ttUi('工具'),skills:'Skill',injections:__ttUi('环境与消息')};
 const icon=(id,size='')=>`<span class="origin-icon ${id} ${size}" aria-hidden="true">${originIcon(id)}</span>`;
 const action=(kind,extra='')=>`data-action="category" data-kind="${kind}" ${extra}`;
 
@@ -59,26 +58,8 @@ function usage(p){const s=p.statistics;
 function categoryList(p,info,compact=false){const s=p.statistics;return __ttUi`<section class="content-composition ${compact?'compact':''}"><div class="story-heading"><h2>内容类型</h2><span>已计量 <b>≈ ${n(s.total)}</b> tokens</span></div>
   <div class="category-collection">${s.categories.map(c=>__ttUi`<button class="content-kind" ${action(c.id)} style="--kind:var(--tt-context-${info[c.id].color})"><span class="kind-heading"><i></i><strong>${c.label}</strong><small>${c.items} 项</small><b>↗</b></span><span class="kind-amount">${c.tokens===null?__ttUi('待组装'):n(c.tokens)}<small>${c.share==null?'':(c.share*100).toFixed(1)+'%'}</small></span><span class="kind-meter"><i style="width:${(c.share??0)*100}%"></i></span><span class="kind-note">${c.id==='system'?(p.completePrompt?__ttUi('完整提示替换'):__ttUi('身份前缀 + 系统片段')):c.id==='skills'?__ttUi('仅目录，正文按需加载'):c.pending?c.pending+__ttUi(' 项待组装'):c.id==='instructions'?__ttUi('当前文件正文'):__ttUi('当前声明')}</span></button>`).join('')}</div>
   <p class="quiet-note">${s.pending} 项待运行时组装，占比仅在已计量内容内比较。${p.toolMode==='PTC'?__ttUi('PTC 的 SDK 实际组装体积另计。'):''}</p></section>`;}
-function identity(p){const persona=p.system.find(row=>row.kind==='persona');return `<button class="identity-note" ${action('system')}><span class="identity-glyph" aria-hidden="true">✳</span><span><strong>${p.completePrompt?__ttUi('这个预设替换了完整系统提示'):__ttUi('系统提示词')}</strong><small>${p.completePrompt?__ttUi('只保留预设指定的系统提示，工具声明另列。'):__ttUi('查看身份前缀、Harness 与插件提供的提示片段。')}</small></span><span>↗</span></button>`;}
+function identity(p){return `<button class="identity-note" ${action('system')}><span class="identity-glyph" aria-hidden="true">✳</span><span><strong>${p.completePrompt?__ttUi('这个预设替换了完整系统提示'):__ttUi('系统提示词')}</strong><small>${p.completePrompt?__ttUi('只保留预设指定的系统提示，工具声明另列。'):__ttUi('查看身份前缀、Harness 与插件提供的提示片段。')}</small></span><span>↗</span></button>`;}
 
-// One chart for provenance. Category colors remain reserved for the content
-// breakdown below; these sectors use the same ownership colors as the cards.
-function sectorPath(start,end){
-  const point=(radius,angle)=>[150+radius*Math.cos(angle),150+radius*Math.sin(angle)].map(value=>value.toFixed(3)).join(' ');
-  const arc=(radius,from,to,clockwise)=>`A ${radius} ${radius} 0 ${to-from>Math.PI?1:0} ${clockwise} ${point(radius,clockwise?to:from)}`;
-  if(end-start>=Math.PI*2-0.00001){const middle=start+Math.PI;return `M ${point(118,start)} ${arc(118,start,middle,1)} ${arc(118,middle,end,1)} L ${point(77,end)} ${arc(77,middle,end,0)} ${arc(77,start,middle,0)} Z`;}
-  return `M ${point(118,start)} ${arc(118,start,end,1)} L ${point(77,end)} ${arc(77,start,end,0)} Z`;
-}
-function originFan(groups,total,pending){
-  const active=groups.filter(group=>group.tokens>0);let angle=-Math.PI/2;
-  const sectors=active.map(group=>{
-    const start=angle,share=group.tokens/total;angle+=share*Math.PI*2;
-    const center=(start+angle)/2,percentage=(share*100).toFixed(1);
-    return __ttUi`<path class="fan-sector ${group.id}" d="${sectorPath(start,angle)}" style="--sector:var(--origin-${group.id});--nudge-x:${(Math.cos(center)*4).toFixed(2)}px;--nudge-y:${(Math.sin(center)*4).toFixed(2)}px" data-action="origin" data-origin="${group.id}" data-fan-link="${group.id}" data-fan-label="${e(group.name)}" data-fan-value="${n(group.tokens)}" data-fan-share="${percentage}%" tabindex="0" role="button" aria-label="${e(group.name)}，约 ${num(group.tokens)} tokens，占已计量内容的 ${percentage}%，查看详情"><title>${e(group.name)} · ${percentage}% · ${num(group.tokens)} tokens</title></path>`;
-  }).join('');
-  const mine=groups.filter(group=>['plugin','personal'].includes(group.id)).reduce((sum,group)=>sum+(group.tokens??0),0);
-  return __ttUi`<section class="origin-composition" aria-label="按来源查看上下文占用"><div class="origin-composition-top"><div class="fan-intro"><span class="eyebrow">当前预设</span><h2>上下文构成</h2><p>当前预设的基础能力、扩展与个人内容。</p><div class="fan-takeaway"><span class="owner-dots" aria-hidden="true"><i></i><i></i></span><span>${total>0?__ttUi`个人与扩展内容占 <strong>${(mine/total*100).toFixed(1)}%</strong>`:__ttUi('当前体积尚待计量')}</span></div><p class="fan-measure">只比较已计量的静态内容。<button data-action="about">${pending} 项待组装 <span>↗</span></button></p></div><figure class="origin-fan"><svg viewBox="0 0 300 300" aria-labelledby="fan-title fan-description"><title id="fan-title">上下文来源占比</title><desc id="fan-description">扇区对应下方来源卡片。未知体积不计入面积，点击扇区可查看当前内容。</desc><circle cx="150" cy="150" r="97.5" fill="none" stroke="var(--tt-soft)" stroke-width="41"/>${sectors}</svg><div class="fan-center" aria-hidden="true"><span data-fan-center-label>当前已计量</span><strong data-fan-center-value>${total>0?n(total):'—'}</strong><small data-fan-center-share>tokens · 估算</small></div><figcaption>指向扇区查看占比，点击查看内容</figcaption></figure></div><div class="origin-cards fan-cards">${groups.map(group=>originCard({...group,share:total>0&&group.tokens!==null?group.tokens/total:null},'fan-card')).join('')}</div></section>`;
-}
 function desk(p,data,info){return renderHomeOverview(p,data,info,originGroups(p,data).map(g=>({...g,examples:examples(g),summary:groupSentence(g)})));}
 
 function canvas(p,data,info){const s=p.statistics,groups=originGroups(p,data);let offset=0;const circumference=2*Math.PI*103;

@@ -63,7 +63,7 @@
   };
   geistStatsByStep.clear();
   for (const t of session.turns) for (const s of t.steps) {
-    const calls = s.calls.filter(c => /capture$/.test(c.timingSource) && c.end != null), spans = calls.map(c => [c.start, c.end]).sort((a, b) => a[0] - b[0]);
+    const calls = s.calls.filter(c => String(c.timingSource || '').endsWith('capture') && c.end != null), spans = calls.map(c => [c.start, c.end]).sort((a, b) => a[0] - b[0]);
     let coverage = 0, end = -Infinity; for (const [a, b] of spans) { coverage += Math.max(0, b - Math.max(a, end)); end = Math.max(end, b); }
     geistStatsByStep.set(t.number + ':' + s.number, { turn: t.number, step: s.number, model: s.assistantDurationMs, toolWall: calls.length ? coverage : null, tool: piKnownSum(s.calls.map(c => c.durationMs)), calls: calls.map(c => ({ seq: c.seq, startedAt: c.start, endedAt: c.end })), tools: s.calls.map(c => ({ name: c.name, count: 1 })), toolPending: s.calls.filter(c => c.status === 'unknown').length });
   }

@@ -140,7 +140,7 @@
     if (event.origin !== location.origin || (window.parent !== window && event.source !== window.parent)) return;
     const message = event.data;
     if (!message || (message.sessionId && message.sessionId !== sessionId)) return;
-    if (message.type === 'analysis-trace-visibility') { message.visible ? resume() : pause(); return; }
+    if (message.type === 'analysis-trace-visibility') { if (message.visible) resume(); else pause(); return; }
     if (message.type === 'analysis-trace-refresh') { if (active) start(true); return; }
     if (message.type === 'analysis-trace-focus-turn') {
       const turn = parseTurn(message.turn);

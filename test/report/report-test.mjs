@@ -18,7 +18,7 @@ const response2=add('assistant/message',{turn:2,step:1,message:{content:content(
 add('step/end',{turn:2,step:1});add('turn/end',{turn:2,reason:{kind:'completed'}});
 let loads=0;
 const contextRows=[response1,response2].map((seq,i)=>({seq,turn:i+1,step:1,time:events[seq].time,system:3,tools:2,user:5,inject:0,skill:0,assistant:i?null:7,tool:9,total:i?null:26}));
-const service=new InspectionService({identify:()=> ({id:'log-fixture',events:events.length,minSeq:0,maxSeq:events.at(-1).seq}),load:async()=>{loads++;return {header:{id:'fixture',version:4},events};},ctx:{get:()=>({restore(checkpoint,batch){return {checkpoint:{},snapshot:{values:{contextTimeline:{requests:contextRows}}}};}})}});
+const service=new InspectionService({identify:()=> ({id:'log-fixture',events:events.length,minSeq:0,maxSeq:events.at(-1).seq}),load:async()=>{loads++;return {header:{id:'fixture',version:4},events};},ctx:{get:()=>({restore(_checkpoint,_batch){return {checkpoint:{},snapshot:{values:{contextTimeline:{requests:contextRows}}}};}})}});
 try{
  const first=await service.query({session:'fixture',view:'cost',format:'data',limit:1});
  assert.equal(first.rows[0].uncachedInputTokens,8);assert.equal(first.rows[0].cacheWriteTokens,null);

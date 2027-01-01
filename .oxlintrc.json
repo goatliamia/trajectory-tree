@@ -1,0 +1,67 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error"
+  },
+  "env": {
+    "es2024": true,
+    "node": true,
+    "browser": true
+  },
+  "ignorePatterns": [
+    "node_modules/**",
+    "dist/**",
+    "target/**",
+    "crates/**",
+    ".dsh/**",
+    "report/out/**",
+    "plugin/analysis-view/lib/trace/page.js",
+    "plugin/analysis-view/lib/trace/models/**",
+    "plugin/analysis-view/lib/trace/shared/**",
+    "plugin/analysis-view/lib/eval/workspace/**",
+    "plugin/analysis-view/lib/current-context/**",
+    "plugin/trajectory-tools/lib/trace-model/**",
+    "plugin/trajectory-tools/lib/inspect-models/**",
+    "plugin/antigravity/sidecars/context_board/app.js",
+    "plugin/antigravity/sidecars/context_board/native/**"
+  ],
+  "rules": {
+    "no-control-regex": "off",
+    "no-unused-vars": [
+      "error",
+      {
+        "varsIgnorePattern": "^_",
+        "argsIgnorePattern": "^_",
+        "caughtErrorsIgnorePattern": "^_",
+        "ignoreRestSiblings": true
+      }
+    ],
+    "no-debugger": "error",
+    "no-self-compare": "error",
+    "no-var": "error",
+    "eslint/no-empty-pattern": "error",
+    "unicorn/no-useless-spread": "error",
+    "unicorn/no-useless-fallback-in-spread": "error",
+    "unicorn/no-new-array": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "view/trace/*.js",
+        "view/trace/base/*.js",
+        "plugin/analysis-view/lib/trace/dsh-bridge.js",
+        "plugin/analysis-view/lib/trace/dsh-presentation.js",
+        "plugin/analysis-view/lib/eval/diagnosis*.js",
+        "plugin/analysis-view/lib/eval/client.js",
+        "plugin/analysis-view/lib/eval/overview/occupancy.js",
+        "plugin/antigravity/sidecars/context_board/app.src.js",
+        "report/runtime.js"
+      ],
+      "rules": {
+        "no-unused-vars": "off",
+        "no-unassigned-vars": "off"
+      }
+    }
+  ]
+}

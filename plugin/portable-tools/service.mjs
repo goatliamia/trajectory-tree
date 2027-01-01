@@ -6,7 +6,6 @@ import { validateIoOutcome } from '../trajectory-tools/lib/io-outcome.js';
 
 const queryKeys = ['view', 'turns', 'focus', 'groupBy', 'sort', 'includeSelf', 'query', 'format', 'samples', 'outcome', 'seqs', 'cut'];
 const pick = args => Object.fromEntries(queryKeys.filter(k => args[k] !== undefined).map(k => [k, args[k]]));
-const preview = text => String(text || '').slice(0, 320);
 function cursorEncode(value) { const text = JSON.stringify(value); return Buffer.from(text).toString('base64url') + '.' + hash(text).slice(0, 16); }
 function cursorDecode(token) {
   if (typeof token !== 'string' || token.length > 24000) throw Error('Invalid cursor');
@@ -58,7 +57,7 @@ export class PortableService {
       if (previous.tool !== name || args.snapshot && args.snapshot !== previous.snapshot) throw Error('Cursor does not match tool/snapshot');
       offset = previous.offset;
     }
-    const q = { ...(previous?.query || {}), ...pick(args) };
+    const q = { ...previous?.query, ...pick(args) };
     if (name === 'trajectory_inspect' || name === 'trajectory_search') { q.view ||= name === 'trajectory_inspect' ? 'overview' : 'events'; q.sort ||= 'time'; q.includeSelf ??= false; }
     if (name === 'trajectory_inspect') { q.format ||= 'summary'; if (!['summary', 'data'].includes(q.format)) throw Error('format must be summary or data'); }
     validateIoOutcome(name === 'trajectory_inspect' ? q.view : null, q.outcome);

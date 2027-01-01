@@ -58,8 +58,8 @@
       panel.querySelector('.report-evidence-raw').textContent=JSON.stringify({source:data.source,position:selection.frame.id,blocks:selection.blocks,evidence:selection.evidence.map(ref=>ref.read||{tool:'trajectory_read',args:{session:ref.session,snapshot:data.source.snapshot,seq:ref.seq,format:'linked'}})},null,2);
     }});
     const rerender=()=>{const template=document.createElement('template');template.innerHTML=renderFigure(spec,datasets);const replacement=template.content.firstElementChild;figure.replaceWith(replacement);bind(replacement);};
-    for(const button of figure.querySelectorAll('[data-report-source]'))button.onclick=()=>{const keys=new Set(spec.series||CONTEXT_SERIES.map(row=>row[0]).filter(k=>data.columns[k]));const key=button.dataset.reportSource;keys.has(key)?keys.delete(key):keys.add(key);spec.series=[...keys];rerender();};
-    for(const button of figure.querySelectorAll('[data-report-layer]'))button.onclick=()=>{const keys=new Set(spec.layers||['total']);const key=button.dataset.reportLayer;keys.has(key)?keys.delete(key):keys.add(key);spec.layers=[...keys];rerender();};
+    for(const button of figure.querySelectorAll('[data-report-source]'))button.onclick=()=>{const keys=new Set(spec.series||CONTEXT_SERIES.map(row=>row[0]).filter(k=>data.columns[k]));const key=button.dataset.reportSource;if(keys.has(key))keys.delete(key);else keys.add(key);spec.series=[...keys];rerender();};
+    for(const button of figure.querySelectorAll('[data-report-layer]'))button.onclick=()=>{const keys=new Set(spec.layers||['total']);const key=button.dataset.reportLayer;if(keys.has(key))keys.delete(key);else keys.add(key);spec.layers=[...keys];rerender();};
     for(const button of figure.querySelectorAll('[data-report-mode]'))button.onclick=()=>{spec.mode=button.dataset.reportMode;rerender();};
   };
   document.querySelectorAll('[data-figure]').forEach(figure => {

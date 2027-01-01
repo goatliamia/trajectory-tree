@@ -176,6 +176,5 @@ try{
  execFileSync(process.execPath,['--test',join(dshView,'overview-test.mjs')],{cwd:dshView,windowsHide:true});
  console.log('Five archives passed independent extraction, bilingual overview rendering, native metadata and view assets. Codex/Pi/Claude Eval cuts were verified by the packaged query CLI.');
 }finally{
- if(!resolve(work).startsWith(resolve(tmpdir(),'trajectory-package-test-')))throw Error('Unexpected cleanup path');
- rmSync(work,{recursive:true,force:true});
+ if(resolve(work).startsWith(resolve(tmpdir(),'trajectory-package-test-')))rmSync(work,{recursive:true,force:true});
 }

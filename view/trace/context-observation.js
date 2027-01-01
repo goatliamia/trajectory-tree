@@ -24,7 +24,6 @@
   };
   geistOverviewGeometry = function() {
     geistRenderContextOverview();
-    const total = studyShowTotal && view === 'overview';
     // 高度跟随图区盒子:固定 430/350 会在高窗口留一截白、矮窗口把底部顶出画布。
     const context = overviewLayers.has('context');
     const box = $('graph-scroll') ? $('graph-scroll').clientHeight : 0;
@@ -54,7 +53,7 @@
       segment.dataset.muted = String(!studySources.has(key)); segment.onclick = () => studyToggle(key);
     }
   }
-  function studyToggle(key) { studySources.has(key) ? studySources.delete(key) : studySources.add(key); studyRefresh(); }
+  function studyToggle(key) { if (studySources.has(key)) studySources.delete(key); else studySources.add(key); studyRefresh(); }
   const studyOverviewHeader = geistRenderContextOverview;
   geistRenderContextOverview = function(...args) { const value = studyOverviewHeader(...args); studySyncSources(); return value; };
   function studyRefresh({ geometryChanged = false } = {}) {

@@ -16,7 +16,17 @@ function visit(node, fn, parent = null) {
 }
 const property = (object, key) => object?.type === 'ObjectExpression' ? object.properties.find(p => p.type === 'Property' && (p.key.name ?? p.key.value) === key)?.value : undefined;
 const string = node => node?.type === 'Literal' && typeof node.value === 'string' ? node.value : node?.type === 'TemplateLiteral' && !node.expressions.length ? node.quasis[0].value.cooked : null;
-function literalStrings(node) { const values=[]; visit(node, n => { const value=string(n); if(value && value.length>=35 && value.length<20000)values.push(value); }); return [...new Set(values)]; }
+function literalStrings(node) {
+  const values=[];
+  visit(node, n => {
+    const value=string(n);
+    if(value && value.length>=35 && value.length<20000)values.push(value);
+    else if(n.type==='TemplateLiteral'&&n.expressions.length){
+      for(const quasi of n.quasis){const part=quasi.value?.cooked;if(part&&part.length>=35&&part.length<20000)values.push(part);}
+    }
+  });
+  return [...new Set(values)];
+}
 
 // Read source syntax only. Do not activate plugins or evaluate their providers.
 export function scanContributions(code, metadata, parse, options = {}) {
@@ -36,30 +46,77 @@ export function scanContributions(code, metadata, parse, options = {}) {
       if(name==='append'&&['user/message','system/message','developer/message'].includes(string(node.arguments[0])))return true;
     }
   }return false;};
-  const rows=[];
+  const enclosingFunctionName=node=>{
+    for(let cur=parents.get(node);cur;cur=parents.get(cur)){
+      if(cur.type==='FunctionDeclaration'&&cur.id?.name)return cur.id.name;
+      if(cur.type==='VariableDeclarator'&&cur.id?.type==='Identifier'&&['FunctionExpression','ArrowFunctionExpression'].includes(cur.init?.type))return cur.id.name;
+      if(cur.type==='MethodDefinition'&&(cur.key?.name??cur.key?.value))return cur.key.name??cur.key.value;
+    }
+    return '';
+  };
+  const readName=node=>{const value=readStatic(node);return typeof value==='string'?value:string(resolve(node));};
+  const rows=[],askCandidates=[];
   visit(ast,node=>{
     if(node.type==='Property'&&(node.key.name??node.key.value)==='source'){
       const object=resolve(node.value), id=string(resolve(property(object,'kind')));
       if(id&&!['user','model','tool','system-prompt'].includes(id))rows.push({...metadata,kind:'producer',name:id,line:node.loc.start.line,fragments:[],modelFacing:modelFacing(node),code:code.slice(node.start,Math.min(node.end,node.start+900)),basis:'installed-source-producer'});
     }
+    if(node.type==='NewExpression'){
+      const callee=node.callee, calleeName=callee.type==='Identifier'?callee.name:callee.type==='MemberExpression'?callee.property.name:null;
+      if(calleeName==='PtcToolRegistry'){
+        const opts=resolve(node.arguments[1]), nameNode=property(opts,'name');
+        const resolvedName=readName(nameNode);
+        const toolName=resolvedName??(nameNode?.type==='Identifier'&&nameNode.name==='RUN_CODE_NAME'?'run_code':null);
+        if(toolName){
+          const description=readStatic(property(opts,'description'));
+          rows.push({...metadata,kind:'tool',name:toolName,line:node.loc.start.line,description:typeof description==='string'?description:null,
+            staticParameters:null,parametersKind:'spec',staticComplete:false,fragments:[],
+            code:code.slice(node.start,Math.min(node.end,node.start+1200)),basis:'installed-source-registration'});
+        }
+      }
+      return;
+    }
     if(node.type!=='CallExpression')return;
     const callee=node.callee, member=callee.type==='MemberExpression'?callee.property.name:null;
     const receiver=callee.type==='MemberExpression'?code.slice(callee.object.start,callee.object.end):'';
+    const isDefineTool=callee.type==='Identifier'&&callee.name==='defineTool';
     let kind;
-    if(member==='register'&&/(?:^|\.)tools$/.test(receiver))kind='tool';
+    if(isDefineTool)kind='tool';
+    else if(member==='register'&&/(?:^|\.)tools$/.test(receiver))kind='tool';
     else if(['section','context'].includes(member)&&(/(?:^|\.)systemPrompt$/.test(receiver)||receiver==='this'&&metadata.package==='@deepseek-ai/dsh-system-prompt'))kind=member;
     if(!kind)return;
     let object=resolve(node.arguments[0]);
-    const spec=object?.type==='CallExpression'&&object.callee.type==='Identifier'&&object.callee.name==='defineTool';
-    if(spec)object=resolve(object.arguments[0]);
-    const name=string(resolve(property(object,'name')));if(!name)return;
+    if(!isDefineTool&&kind==='tool'&&object?.type==='CallExpression'&&object.callee.type==='Identifier'&&object.callee.name==='defineTool')return;
+    const name=readName(property(object,'name'));if(!name)return;
     const description=readStatic(property(object,'description')),parameters=readStatic(property(object,'parameters')),text=readStatic(property(object,'text'));
-    rows.push({...metadata,kind,name,line:node.loc.start.line,description:typeof description==='string'?description:null,
-      ...(kind==='tool'?{staticParameters:parameters===STATIC_UNKNOWN?null:parameters,parametersKind:spec?'spec':'schema',staticComplete:typeof description==='string'&&parameters!==STATIC_UNKNOWN}:{}),
+    const entry={...metadata,kind,name,line:node.loc.start.line,description:typeof description==='string'?description:null,
+      ...(kind==='tool'?{staticParameters:parameters===STATIC_UNKNOWN?null:parameters,parametersKind:isDefineTool?'spec':'schema',staticComplete:typeof description==='string'&&parameters!==STATIC_UNKNOWN}:{}),
       ...(kind!=='tool'?{staticText:typeof text==='string'?text:null}:{}),
       fragments:kind==='tool'?[]:literalStrings(property(object,'text')),
-      code:code.slice(node.start,Math.min(node.end,node.start+1200)),basis:'installed-source-registration'});
+      code:code.slice(node.start,Math.min(node.end,node.start+1200)),basis:'installed-source-registration'};
+    if(kind==='tool'&&name==='ask_user_question'){
+      const timed=/timed/i.test(enclosingFunctionName(node))||/\bTIMED_WAIT_PARAMETER\b/.test(code.slice(node.start,node.end));
+      askCandidates.push({entry,timed});
+    }
+    rows.push(entry);
+    if(isDefineTool){
+      const guidance=resolve(property(object,'guidance'));
+      if(guidance?.type==='ObjectExpression'){
+        const sectionName=readName(property(guidance,'section'))??`tool:${name}`;
+        const textNode=property(guidance,'text'), guidanceText=readStatic(textNode);
+        rows.push({...metadata,kind:'section',name:sectionName,line:guidance.loc?.start.line??node.loc.start.line,description:null,
+          staticText:typeof guidanceText==='string'?guidanceText:null,fragments:literalStrings(textNode),
+          code:code.slice(guidance.start,Math.min(guidance.end,guidance.start+1200)),basis:'installed-source-registration'});
+      }
+    }
   });
+  if(askCandidates.length>1){
+    const wantTimed=options.config?.mode==='timed';
+    const preferred=askCandidates.filter(c=>c.timed===wantTimed);
+    const keep=new Set((preferred.length?preferred:[askCandidates[0]]).map(c=>c.entry));
+    const drop=new Set(askCandidates.filter(c=>!keep.has(c.entry)).map(c=>c.entry));
+    return {rows:rows.filter(r=>!drop.has(r)),parsed:true};
+  }
   return {rows,parsed:true};
 }
 
@@ -76,7 +133,7 @@ export function buildSourceInventory({ dshRoot, profileRoot }) {
     try{root=realpathSync(entry);if(seen.has(root))continue;seen.add(root);manifest=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));}catch{continue;}
     const candidates=[manifest.main,'lib/index.js','index.js'].filter(Boolean).map(file=>join(root,file));
     const file=candidates.find(existsSync);if(!file)continue;
-    const code=readFileSync(file,'utf8');if(!/systemPrompt\.(?:section|context)|tools\.register|source\s*:/.test(code))continue;
+    const code=readFileSync(file,'utf8');if(!/systemPrompt\.(?:section|context)|tools\.register|defineTool\s*\(|PtcToolRegistry|source\s*:/.test(code))continue;
     const meta={package:manifest.name,version:manifest.version,file,relativeFile:relative(root,file)};
     const found=scanContributions(code,meta,parse);
     if(!found.parsed)failures.push({package:manifest.name,reason:'Source syntax not supported'});

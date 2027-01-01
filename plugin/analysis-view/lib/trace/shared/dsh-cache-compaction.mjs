@@ -95,7 +95,10 @@ function readResultOutcome(event) {
   else if (Array.isArray(content)) {
     text = content.map(b => (typeof b === 'string' ? b : b?.text || '')).join('\n');
   }
-  if (!text && typeof d.error?.message === 'string') text = d.error.message;
+  if (!text) {
+    const errText = d.error?.reason || d.error?.message;
+    if (typeof errText === 'string') text = errText;
+  }
   return { isErr, code, text };
 }
 
@@ -109,13 +112,15 @@ function classifyEditError(code, text) {
   return c || 'OTHER';
 }
 
+function extractBlocksText(blocks) {
+  if (typeof blocks === 'string') return blocks;
+  if (!Array.isArray(blocks)) return '';
+  return blocks.map(b => (typeof b === 'string' ? b : b?.text || '')).join('\n');
+}
+
 function estimateTextTokens(blocks) {
   if (!blocks) return null;
-  let text = '';
-  if (typeof blocks === 'string') text = blocks;
-  else if (Array.isArray(blocks)) {
-    text = blocks.map(b => (typeof b === 'string' ? b : b?.text || '')).join('\n');
-  }
+  const text = extractBlocksText(blocks);
   if (!text) return 0;
   // Lightweight heuristic matching common 1 token ≈ 3.2–4 chars mixed prose/code.
   let ascii = 0;
@@ -167,8 +172,11 @@ export function analyzeDshCacheCompaction(events, options = {}) {
   const modifyHistory = new Map(); // normPath -> [{ seq, turn, kind }]
   const compactionStarts = new Map();
   const compactionEvents = [];
+  const failedCompactions = [];
   const rawPrunes = [];
   const restartSeqs = [];
+  let pendingCompaction = null;
+  let pendingPrune = null;
 
   // Track active route for pricing
   let currentRoute = { provider: null, model: null };
@@ -182,6 +190,7 @@ export function analyzeDshCacheCompaction(events, options = {}) {
     compactions: [],
     pruneSeqs: [],
     restartSeqs: [],
+    imageOffloadSeqs: [],
     headerSeqs: [],
     systemSeqs: [],
   });
@@ -227,7 +236,11 @@ export function analyzeDshCacheCompaction(events, options = {}) {
       }
       if (type === 'model/selection') between.headerSeqs.push(seq);
     } else if (type === 'system/message' || type === 'developer/message') {
-      between.systemSeqs.push(seq);
+      if (ev.surfaceOp?.op === 'replace' || d.message?.source?.reset === true || d.source?.reset === true) {
+        between.systemSeqs.push(seq);
+      }
+    } else if (type === 'image/offload') {
+      between.imageOffloadSeqs.push(seq);
     } else if (type === 'session/end-seed') {
       // Only treat end-seed after the session has already produced requests as a reload/restart boundary
       if (seenFirstRequest) {
@@ -254,9 +267,16 @@ export function analyzeDshCacheCompaction(events, options = {}) {
         model: d.model ?? currentRoute.model,
         shadowedTokenCount,
         shadowedSeqCount: Array.isArray(d.shadowedSeqs) ? d.shadowedSeqs.length : 0,
+        omittedCount: Array.isArray(d.omittedSeqs) ? d.omittedSeqs.length : 0,
+        toolResultLimits: d.toolResultLimits ?? null,
+        maxTokens: typeof d.maxTokens === 'number' ? d.maxTokens : null,
         summaryEstimatedTokens: summaryEst,
+        checkpointSeq: null,
+        checkpointEstimatedTokens: null,
+        recentQuoteEstimatedTokens: null,
         netTokenReduction: shadowedTokenCount != null && summaryEst != null ? shadowedTokenCount - summaryEst : null,
         summaryUsage,
+        failed: false,
         precededByPrune: between.pruneSeqs.length > 0,
         precedingPruneSeqs: [...between.pruneSeqs],
         nextRequestSeq: null,
@@ -265,17 +285,72 @@ export function analyzeDshCacheCompaction(events, options = {}) {
       };
       compactionEvents.push(comp);
       between.compactions.push(comp);
+      pendingCompaction = comp;
+    } else if (type === 'user/message' && pendingCompaction) {
+      const source = d.source ?? d.message?.source ?? null;
+      const isCheckpoint = source?.kind === 'compact-checkpoint' || ev.surfaceOp?.op === 'replace';
+      const sameId = !source?.compactionId || !pendingCompaction.compactionId || source.compactionId === pendingCompaction.compactionId;
+      if (isCheckpoint && sameId) {
+        const blocks = d.content ?? d.message?.content;
+        const cpText = extractBlocksText(blocks);
+        const cpEst = estimateTextTokens(blocks);
+        const recentMatches = [...cpText.matchAll(/<recent-messages>([\s\S]*?)<\/recent-messages>/g)];
+        const recentEst = recentMatches.length > 0
+          ? estimateTextTokens(recentMatches.map(m => m[0]).join('\n'))
+          : 0;
+        pendingCompaction.checkpointSeq = seq;
+        pendingCompaction.checkpointEstimatedTokens = cpEst;
+        pendingCompaction.recentQuoteEstimatedTokens = recentEst;
+        if (pendingCompaction.shadowedTokenCount != null && cpEst != null) {
+          pendingCompaction.netTokenReduction = pendingCompaction.shadowedTokenCount - cpEst;
+        }
+      }
+      pendingCompaction = null;
+    } else if (type === 'compaction/end') {
+      const start = d.compactionId != null ? compactionStarts.get(d.compactionId) : undefined;
+      if (d.compactionId != null) compactionStarts.delete(d.compactionId);
+      if (d.error !== undefined && d.error !== null) {
+        const errText = typeof d.error === 'string' ? d.error : d.error?.reason || d.error?.message || String(d.error);
+        const matching = d.compactionId != null
+          ? compactionEvents.findLast(c => c.compactionId === d.compactionId)
+          : null;
+        if (matching) {
+          matching.failed = true;
+          matching.error = errText;
+          if (matching.checkpointSeq == null) {
+            const idx = between.compactions.indexOf(matching);
+            if (idx >= 0) between.compactions.splice(idx, 1);
+          }
+        } else {
+          failedCompactions.push({
+            seq,
+            startSeq: start?.seq ?? null,
+            turn: start?.turn ?? d.turn ?? null,
+            time,
+            compactionId: d.compactionId ?? null,
+            error: errText,
+            failed: true,
+          });
+        }
+      }
+      pendingCompaction = null;
     } else if (type === 'compaction/prune') {
       const shadowedSeqs = Array.isArray(d.shadowedSeqs) ? d.shadowedSeqs : [];
       const shadowedTokenCount = typeof d.shadowedTokenCount === 'number' ? d.shadowedTokenCount : 0;
-      rawPrunes.push({
+      const pruneEntry = {
         seq,
         idx: i,
         time,
         turn: d.turn ?? null,
+        shadowedRange: d.shadowedRange ?? null,
         shadowedSeqs,
         shadowedTokenCount,
-      });
+        replacementSeq: null,
+        replacementTokens: null,
+        netSavedTokens: shadowedTokenCount,
+      };
+      rawPrunes.push(pruneEntry);
+      pendingPrune = pruneEntry;
       between.pruneSeqs.push(seq);
     } else if (type === 'workspace/changes') {
       // Record externally observed file modifications so we don't misclassify post-change reads as pure amnesia
@@ -378,7 +453,37 @@ export function analyzeDshCacheCompaction(events, options = {}) {
           }
         }
       }
+    } else if (type === 'tool/result' && replaced) {
+      const startSeq = ev.surfaceOp?.startSeq;
+      let matchedPrune = null;
+      if (pendingPrune && (
+        seq === pendingPrune.seq + 1
+        || (startSeq != null && (pendingPrune.shadowedRange?.start === startSeq || pendingPrune.shadowedSeqs.includes(startSeq)))
+      )) {
+        matchedPrune = pendingPrune;
+        pendingPrune = null;
+      } else if (startSeq != null) {
+        for (let k = rawPrunes.length - 1; k >= 0; k--) {
+          const candidate = rawPrunes[k];
+          if (candidate.replacementSeq !== null) continue;
+          if (candidate.shadowedRange?.start === startSeq || candidate.shadowedSeqs.includes(startSeq)) {
+            matchedPrune = candidate;
+            break;
+          }
+        }
+      }
+      if (matchedPrune) {
+        const replacementContent = d.message?.content ?? d.content;
+        const replacementTokens = estimateTextTokens(replacementContent);
+        if (replacementTokens !== null) {
+          matchedPrune.replacementSeq = seq;
+          matchedPrune.replacementTokens = replacementTokens;
+          matchedPrune.netSavedTokens = Math.max(0, matchedPrune.shadowedTokenCount - replacementTokens);
+        }
+      }
     } else if (type === 'assistant/message' && !replaced) {
+      pendingCompaction = null;
+      pendingPrune = null;
       // Also capture any tool-calls embedded in assistant/message in case tool/call wasn't emitted
       const content = d.message?.content;
       if (Array.isArray(content)) {
@@ -433,6 +538,9 @@ export function analyzeDshCacheCompaction(events, options = {}) {
             } else if (between.restartSeqs.length > 0) {
               cause = 'session/reload';
               boundarySeq = between.restartSeqs[between.restartSeqs.length - 1];
+            } else if (between.imageOffloadSeqs.length > 0) {
+              cause = 'image/offload';
+              boundarySeq = between.imageOffloadSeqs[0];
             } else if (routeChanged || between.headerSeqs.length > 0 || between.systemSeqs.length > 0) {
               cause = 'header/system';
               boundarySeq = between.headerSeqs[0] ?? between.systemSeqs[0] ?? null;
@@ -459,6 +567,7 @@ export function analyzeDshCacheCompaction(events, options = {}) {
               hadPruneBeforeSummary: cause === 'compaction/summary' && between.pruneSeqs.length > 0,
               betweenCompactionSeqs: between.compactions.map(comp => comp.seq),
               betweenPruneSeqs: [...between.pruneSeqs],
+              betweenImageOffloadSeqs: [...between.imageOffloadSeqs],
             };
           } else if (prevReq.cacheHitRatio !== null && usage.cacheHitRatio !== null
             && (prevReq.cacheHitRatio - usage.cacheHitRatio) >= 0.30
@@ -489,6 +598,7 @@ export function analyzeDshCacheCompaction(events, options = {}) {
           hadCompactionBefore: between.compactions.length > 0,
           hadPruneBefore: between.pruneSeqs.length > 0,
           hadReloadBefore: between.restartSeqs.length > 0,
+          hadImageOffloadBefore: between.imageOffloadSeqs.length > 0,
           drop,
         };
         requests.push(request);
@@ -526,6 +636,8 @@ export function analyzeDshCacheCompaction(events, options = {}) {
           time: pr.time,
           prunedCount: 0,
           shadowedTokenCount: 0,
+          replacementTokens: null,
+          netSavedTokens: 0,
           followedBySummary: Boolean(nextComp),
           summarySeq: nextComp?.seq ?? null,
           nextRequestSeq: nextReq?.seq ?? null,
@@ -538,6 +650,10 @@ export function analyzeDshCacheCompaction(events, options = {}) {
       pass.endSeq = pr.seq;
       pass.prunedCount += 1;
       pass.shadowedTokenCount += pr.shadowedTokenCount;
+      pass.netSavedTokens += pr.netSavedTokens;
+      if (pr.replacementTokens !== null) {
+        pass.replacementTokens = (pass.replacementTokens ?? 0) + pr.replacementTokens;
+      }
       for (const sseq of pr.shadowedSeqs) {
         const tr = toolResultBySeq.get(sseq);
         if (tr && !tr.outcome.isErr && isReadTool(tr.call.name) && tr.call.file?.norm) {
@@ -678,6 +794,7 @@ export function analyzeDshCacheCompaction(events, options = {}) {
     totalExtraCostCny: pricedDropCount > 0 ? totalExtraCostCny : null,
     pricedDropCount,
     compactions: compactionEvents.length,
+    failedCompactions: failedCompactions.length,
     compactionPostReadCalls: postReadCalls,
     compactionPureReReads: postPureReReads,
     compactionModifiedReReads: postModifiedReReads,
@@ -689,7 +806,7 @@ export function analyzeDshCacheCompaction(events, options = {}) {
     rawPruneEvents: rawPrunes.length,
     standalonePrunePasses: standalonePrunePasses.length,
     standalonePruneCacheDrops: standalonePruneDrops.length,
-    standalonePruneSavedTokens: standalonePrunePasses.reduce((s, p) => s + p.shadowedTokenCount, 0),
+    standalonePruneSavedTokens: standalonePrunePasses.reduce((s, p) => s + (p.netSavedTokens ?? p.shadowedTokenCount), 0),
     standalonePruneLostCacheTokens: standalonePruneDrops.reduce((s, p) => s + (p.nextRequestDrop?.lostCacheTokens ?? 0), 0),
     prunedReadFiles: allPrunedReads.length,
     prunedReReadFiles: prunedReReadFiles.length,
@@ -712,6 +829,7 @@ export function analyzeDshCacheCompaction(events, options = {}) {
     drops,
     ratioDilutions,
     compactions: compactionEvents,
+    failedCompactions,
     prunePasses,
     fsNotObserved,
   };

@@ -109,7 +109,7 @@ function terminalLookup(nodes, source, row) {
   const name = head?.command_name?.toLowerCase().replace(/\.exe$/, '');
   if (!name || !rest.every(node => /^(?:Select-Object|select)$/i.test(node.command_name ?? ''))) return null;
   const { start, end } = nodes[tail].span;
-  if (nodes.some(node => /RedirectionAst$/.test(node.kind) && node.span.start >= start && node.span.end <= end)) return null;
+  if (nodes.some(node => node.kind.endsWith('RedirectionAst') && node.span.start >= start && node.span.end <= end)) return null;
   const text = source.slice(head.span.start, head.span.end);
   if (name === 'rg' && !/(?:^|\s)(?:--no-messages|-s)(?=\s|$)/.test(text)) {
     return candidateAttribution('LOOKUP_NO_MATCH', 'rg', row.exitCode, 'rg · exit 1', commandSite(head));
@@ -164,8 +164,9 @@ function applySyntax(entry, observed, file) {
   syntax.commandCount = commands.length;
   const lookup = matchingEdition ? terminalLookup(parsed.nodes, source.text, row) : null;
   if (lookup) row.attribution = lookup;
-  if (row.cause?.program || row.attribution?.program) {
-    const sites = commands.filter(node => node.command_name?.toLowerCase().replace(/\.exe$/, '') === (row.cause?.program || row.attribution?.program).toLowerCase());
+  const targetProgram = row.cause?.program || row.attribution?.program;
+  if (targetProgram) {
+    const sites = commands.filter(node => node.command_name?.toLowerCase().replace(/\.exe$/, '') === targetProgram.toLowerCase());
     if (sites.length === 1) {
       const site = commandSite(sites[0]);
       if (row.cause) row.cause.site = site;

@@ -145,7 +145,7 @@ export function mountAssembly(root,data,spec={},options={}){
   function destroy(){if(destroyed)return;destroyed=true;cancelMotion();abort.abort();observer?.disconnect();}
   root.addEventListener('click',event=>{
     const action=event.target.closest('[data-assembly-action]')?.dataset.assemblyAction;
-    if(action==='play'){playing?pause():play();return;}
+    if(action==='play'){if(playing)pause();else play();return;}
     if(action==='restart'){seek(0);play();return;}
     if(action==='change'){
       const next=rewriteIndices.find(i=>i>index)??rewriteIndices[0];if(next!==undefined){seek(next-1);playing=true;advance();}return;

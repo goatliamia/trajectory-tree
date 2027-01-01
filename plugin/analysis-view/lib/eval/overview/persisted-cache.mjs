@@ -19,7 +19,7 @@ export class OverviewDiskCache {
       const row=JSON.parse(await readFile(file,{encoding:'utf8',signal}));
       signal?.throwIfAborted();
       return row.version===this.version&&row.id===id&&row.cwd===cwd&&row.revision===revision&&Array.isArray(row.models)&&Object.hasOwn(row,'data')?row:null;
-    }catch(error){signal?.throwIfAborted();return null;}
+    }catch{signal?.throwIfAborted();return null;}
   }
   put(id,cwd,revision,data,models,signal){
     if(!this.reusable(revision))return Promise.resolve();

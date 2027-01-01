@@ -57,7 +57,7 @@ try {
   assert.equal(shellResult.rows[0].syntax.state, 'not-configured');
   assert.equal(shellResult.rows[0].syntax.language, 'bash');
   let args = { snapshot: first.snapshot, seq: originalCall.seq, field: 'arguments', maxChars: 7000 }, joined = '';
-  do { const piece = await executeTool(service, 'trajectory_read', args); joined += piece.text; if (!piece.nextRead) break; const { tool, ...rest } = piece.nextRead; args = rest; } while (true);
+  while (args) { const piece = await executeTool(service, 'trajectory_read', args); joined += piece.text; if (!piece.nextRead) break; const { tool: _tool, ...rest } = piece.nextRead; args = rest; }
   assert.equal(JSON.parse(joined).longArgument, rawCall.arguments.longArgument, 'long arguments are available without adapter excerpt loss');
   assert.deepEqual(JSON.parse(joined).literalConfiguration, rawCall.arguments.literalConfiguration);
   const linkedRead = await executeTool(service, 'trajectory_read', { snapshot: first.snapshot, seq: originalCall.seq, linked: true });

@@ -996,7 +996,7 @@ window.__ModuleLoader__.load({
           if (!Number.isInteger(turn) || turn < 1) return;
           try {
             if (props.openView) props.openView("chat", "");
-          } catch (error) {
+          } catch {
             /* 切不过去就按当前 DOM 找 */
           }
           waitForChatTurn(turn, 2500).then((row) => {

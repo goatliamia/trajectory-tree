@@ -20,8 +20,7 @@ export async function loadManagementSdk(anchor) {
     load('@deepseek-ai/dsh-app-boot'), load('@deepseek-ai/dsh-plugin-manager'),
     load('@deepseek-ai/dsh-plugin-manager/operations'), load('@deepseek-ai/dsh-atomic-write'),load('@deepseek-ai/cordis-plugin-include'),
   ]);
-  let nativeYaml=null;try{nativeYaml=sdk('js-yaml');}catch{}
-  return { anchor, sdk, boot, manager, operations, atomic, include, nativeYaml, yaml:sdk('yaml'), parse:sdk('acorn').parse };
+  return { anchor, sdk, boot, manager, operations, atomic, include, yaml:sdk('yaml'), parse:sdk('acorn').parse };
 }
 
 export async function readComposition(api, {home, profileRoot}) {
@@ -46,6 +45,9 @@ export function allEntries(rows) { return rows.flatMap(row=>[row,...(row.group&&
 const toolFlags={
   '@deepseek-ai/dsh-tool-fs':{read:'read',read_image:'readImage',write:'write',edit:'edit',apply_patch:'applyPatch'},
   '@deepseek-ai/dsh-tool-web':{web_search:'search',web_fetch:'fetch'},
+  '@deepseek-ai/dsh-tool-subagent-control':{interrupt_agent:'interrupt'},
+  '@deepseek-ai/dsh-tool-subagent':{list_subagent_models:'modelDiscovery'},
+  '@deepseek-ai/dsh-terminal-panel':{user_terminal_list:'readUserTerminals',user_terminal_read:'readUserTerminals'},
 };
 export async function configurationTargets(api, config, profileRoot, preset) {
   const presetRow=allEntries(config.entries).find(r=>r.name==='@deepseek-ai/dsh-agent-preset'&&r.config?.id===preset);
@@ -53,6 +55,8 @@ export async function configurationTargets(api, config, profileRoot, preset) {
   const env={platform:process.platform,profile:true};
   const host=flattenConfiguredRows(config.entries,'host',env), own=flattenConfiguredRows(presetRow.config.plugins??[],'preset',env);
   const ownNames=new Set(own.map(r=>r.name)), rows=[...host.filter(r=>!ownNames.has(r.name)),...own];
+  const nativeAllow=rows.find(r=>r.name==='@deepseek-ai/dsh-tool-registry-native'&&r.status!=='disabled')?.config?.allow;
+  const allowedTools=Array.isArray(nativeAllow)?new Set(nativeAllow):null;
   const profileRequire=createRequire(join(profileRoot,'package.json')), targets=[];
   for(const row of rows){
     let file;for(const require of [profileRequire,api.sdk]){try{file=require.resolve(row.name);break;}catch{}}
@@ -61,20 +65,27 @@ export async function configurationTargets(api, config, profileRoot, preset) {
     const found=scanContributions(source,{file,package:row.name},api.parse,{config:row.config??{}}).rows.filter(r=>r.kind==='tool');
     // These official modules register factory results / locally repeated `tool`
     // variables. Their names are checked against the installed source, not guessed.
-    const factoryNames={'@deepseek-ai/dsh-tool-pwsh':['pwsh'],'@deepseek-ai/dsh-tool-fs-search':['glob','grep']};
+    const factoryNames={
+      '@deepseek-ai/dsh-tool-pwsh':['pwsh'],
+      '@deepseek-ai/dsh-tool-bash':['bash'],
+      '@deepseek-ai/dsh-tool-fs-search':['glob','grep'],
+      '@deepseek-ai/dsh-exec-host-policy':['list_host','change_host'],
+      '@deepseek-ai/dsh-plan-mode':['exit_plan_mode'],
+    };
     for(const name of factoryNames[row.name]??[])if(source.includes(`name: "${name}"`)||source.includes(`name: '${name}'`))found.push({name,kind:'tool'});
-    const tools=[...new Map(found.map(t=>[t.name,t])).values()];
+    const tools=[...new Map(found.map(t=>[t.name,t])).values()].filter(t=>!allowedTools||allowedTools.has(t.name));
     const provenance=sourceForModule(row.name,config.bundles,row.scope==='preset'?presetRow.id:undefined);
     for(const tool of tools){
       const flag=toolFlags[row.name]?.[tool.name];
-      const enabled=configuredContribution(tool,row)&&!(row.name==='@deepseek-ai/dsh-tool-web'&&tool.name==='web_search'&&row.config?.search===false);
+      const enabled=configuredContribution(tool,row);
       const parent=row.scope==='preset'?presetRow:null;
       const basis=parent?allEntries(config.profileEntries).find(r=>r.id===parent.id):allEntries(config.profileEntries).find(r=>r.id===row.id);
-      const protectedRow=tool.name==='run_code'||/dsh-(?:plugin-manager|client-ui-plugin-manager|analysis-view|trajectory-tools)(?:\/|$)/.test(row.name);
+      const protectedRow=tool.name==='run_code'||row.name==='@deepseek-ai/dsh-tool-registry-ptc'||row.name==='@deepseek-ai/dsh-tool-registry-native'||/dsh-(?:plugin-manager|client-ui-plugin-manager|analysis-view|trajectory-tools)(?:\/|$)/.test(row.name);
+      const sharedFlagTools=flag?tools.filter(t=>toolFlags[row.name]?.[t.name]===flag).map(t=>t.name):tools.map(t=>t.name);
       targets.push({id:hash(['tool',preset,row.scope,row.id,tool.name]),kind:'tool',name:tool.name,enabled,
         source:row.name,origin:provenance.origin,bundle:provenance.bundle,
         scope:parent?`${preset} 预设`:'web 配置下的所有预设',
-        affected:flag?[tool.name]:tools.map(t=>t.name),
+        affected:sharedFlagTools,
         method:flag?'DSH 工具配置':'DSH 提供插件开关',
         reason:protectedRow?'保留管理入口与执行通道':row.status==='conditional'?'动态配置，请在 DSH 中管理':flag&&row.status==='disabled'?'提供插件已停用，请先在 DSH 中启用提供插件':!basis?'配置来自更高优先级覆盖，请在原配置中修改':null,
         _row:row,_parent:parent,_basis:basis,_flag:flag});
@@ -148,9 +159,7 @@ export function applyOwnedPatch(api,config,before,patch){
   const node=yamlNode(document,patch,api.yaml);node.commentBefore=marker;
   if(existing<0)document.add(node);else document.contents.items[existing]=node;
   const after=String(document);
-  const patches=typeof api.include.parseEntryYaml==='function'
-    ? api.include.parseEntryYaml(after)
-    : api.nativeYaml.load(after,{schema:api.include.entryListSchema});
+  const patches=api.include.parseEntryYaml(after);
   const entries=api.boot.composeEntries([...config.bundleLayers,patches,config.homePatches]);
   return {after,entries};
 }

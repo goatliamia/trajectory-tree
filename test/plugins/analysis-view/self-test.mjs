@@ -353,8 +353,8 @@ const classes = nodes.map((node) => (node.props && node.props.className) || "");
 
 check("render: 标题与状态在位", text.includes("分析") && text.includes("abcdef123456"), text.slice(0, 120));
 check("render: 五个 KPI", ["轮次", "工具调用", "失败", "缓存命中", "事件"].every((label) => text.includes(label)), text.slice(0, 200));
-check("render: 轮次地图两个 turn", classes.filter((name) => /^av-seg /.test(name)).length === 2, classes.filter((name) => /^av-seg /.test(name)));
-check("render: 有失败的轮次靠 firstErrorCallId 可点(不依赖投影)", classes.some((name) => /^av-seg (warn|bad) clickable/.test(name)), classes.filter((name) => /^av-seg /.test(name)));
+check("render: 轮次地图两个 turn", classes.filter((name) => name.startsWith("av-seg ")).length === 2, classes.filter((name) => name.startsWith("av-seg ")));
+check("render: 有失败的轮次靠 firstErrorCallId 可点(不依赖投影)", classes.some((name) => /^av-seg (warn|bad) clickable/.test(name)), classes.filter((name) => name.startsWith("av-seg ")));
 check("render: 花费按轮画了两条", classes.filter((name) => name === "av-cost-row").length === 2);
 check("render: 花费把命中与未命中分开画", classes.filter((name) => name === "av-fill hit").length === 2 && classes.filter((name) => name === "av-fill miss").length === 2, classes.filter((name) => name.startsWith("av-fill")));
 check("render: 低命中率那一轮标 warn", classes.filter((name) => name === "av-rate warn").length === 1, classes.filter((name) => name.startsWith("av-rate")));

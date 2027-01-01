@@ -59,7 +59,7 @@ function resultCause(call, exitCode, output, script) {
     const parser = rule.kind === 'syntax' ? recordedParserError(lines, index) : null;
     return { kind: rule.kind, program: rule.program ?? (code ? 'node' : null), basis: 'recorded-output',
       outputLine: index + 1, evidence: excerpt(line), outputBefore: index > first,
-      ...(parser ?? {}), ...(code ? { code } : {}) };
+      ...parser, ...(code ? { code } : {}) };
   }
   return { kind: 'unresolved', ...(first >= 0 ? { outputRecorded: true } : {}) };
 }

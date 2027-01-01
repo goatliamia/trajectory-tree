@@ -7,7 +7,7 @@ export const requestContextBasis = 'Estimated retained messages immediately befo
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const replacement = event => event.surfaceOp && typeof event.surfaceOp === 'object';
 const skillSources = new Set(['skill-catalog', 'skill-invocation']);
-let sdk;
+let sdk, defaultProjections;
 
 async function importDshPackage(specifier) {
   try { return await import(specifier); } catch {}
@@ -34,12 +34,11 @@ function loadSdk() {
   return sdk ??= Promise.all([
     importDshPackage('@deepseek-ai/dsh-session'),
     importDshPackage('@deepseek-ai/dsh-session-store'),
-    importDshPackage('@deepseek-ai/dsh-session/surface'),
     importDshPackage('@deepseek-ai/dsh-token-meter/estimate'),
-  ]).then(([session, store, surface, meter]) => {
+  ]).then(([session, store, meter]) => {
     const canonicalHeader = store?.canonicalHeader ?? session?.canonicalHeader;
-    const foldSurface = store?.foldSurface ?? surface?.foldSurface;
-    const deriveEventMessage = session?.deriveEventMessage ?? surface?.deriveEventMessage;
+    const foldSurface = store?.foldSurface;
+    const deriveEventMessage = session?.deriveEventMessage;
     if (typeof canonicalHeader !== 'function' || typeof foldSurface !== 'function' || typeof deriveEventMessage !== 'function' || !meter) return null;
     return {
       canonicalHeader, foldSurface, deriveEventMessage,
@@ -47,6 +46,26 @@ function loadSdk() {
       estimateToolsTokens: meter.estimateToolsTokens,
     };
   }, () => null);
+}
+
+function loadDefaultProjections() {
+  return defaultProjections ??= Promise.resolve().then(async () => {
+    const catalog = await importDshPackage('@deepseek-ai/dsh-session-format-catalog/message-projections');
+    if (Array.isArray(catalog?.currentSessionMessageProjections)) return [...catalog.currentSessionMessageProjections];
+    const offload = await importDshPackage('@deepseek-ai/dsh-compaction-image-offload/projection');
+    return offload?.imageOffloadProjection ? [offload.imageOffloadProjection] : [];
+  }, () => []);
+}
+
+async function resolveProjections(events, projections) {
+  const base = Array.isArray(projections) ? projections : [];
+  if (base.length > 0 && (!events.some(row => row.type === 'image/offload') || base.some(row => row.type === 'image/offload'))) {
+    return base;
+  }
+  const defaults = await loadDefaultProjections();
+  if (!base.length) return defaults;
+  const types = new Set(base.map(row => row.type));
+  return [...base, ...defaults.filter(row => !types.has(row.type))];
 }
 
 const numeric = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
@@ -149,10 +168,7 @@ export function buildRequestContext(events, meter, registeredProjections = []) {
 
 export async function readRequestContext(events, signal, projections = []) {
   const meter = await loadSdk();
-  if (meter && !projections.some(row => row.type === 'image/offload') && events.some(row => row.type === 'image/offload')) {
-    const offload = await importDshPackage('@deepseek-ai/dsh-compaction-image-offload/projection');
-    if (offload?.imageOffloadProjection) projections = [...projections, offload.imageOffloadProjection];
-  }
+  if (meter) projections = await resolveProjections(events, projections);
   signal?.throwIfAborted();
   try { return buildRequestContext(events, meter, projections); }
   catch { return buildRequestContext(events, null); }
@@ -171,7 +187,7 @@ export function buildCurrentContext(events, meter, projections = []) {
     // A replacement enters now even when it carries the old message's turn.
     turns.set(event.seq, replacement(event) ? turn : count(data.turn) ? data.turn : turn);
     if (event.type === 'tool/call') calls.set(data.callId, data.name);
-    if (event.type === 'request/context' && count(data.contextWindow) && data.contextWindow > 0) contextWindow = data.contextWindow;
+    if (event.type === 'request/context') contextWindow = count(data.contextWindow) && data.contextWindow > 0 ? data.contextWindow : null;
     if (event.type !== 'request/header' || !data.header) continue;
     header = meter.canonicalHeader(data.header); headerSeq = event.seq;
     const next = new Map();
@@ -218,10 +234,7 @@ export function buildCurrentContext(events, meter, projections = []) {
 
 export async function readCurrentContext(events, signal, projections = []) {
   const meter = await loadSdk();
-  if (meter && !projections.some(row => row.type === 'image/offload') && events.some(row => row.type === 'image/offload')) {
-    const offload = await importDshPackage('@deepseek-ai/dsh-compaction-image-offload/projection');
-    if (offload?.imageOffloadProjection) projections = [...projections, offload.imageOffloadProjection];
-  }
+  if (meter) projections = await resolveProjections(events, projections);
   signal?.throwIfAborted();
   return buildCurrentContext(events, meter, projections);
 }

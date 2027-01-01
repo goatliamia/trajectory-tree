@@ -14,7 +14,7 @@ const flat = value => typeof value === 'string' ? value : Array.isArray(value) ?
 function decodedToolText(value) {
   if (Array.isArray(value)) return value.map(decodedToolText).join('\n');
   if (value && typeof value === 'object') {
-    if (/image|audio|video/i.test(value.type || '') || value.mimeType && !/^text\//.test(value.mimeType)) return '';
+    if (/image|audio|video/i.test(value.type || '') || value.mimeType && !String(value.mimeType).startsWith('text/')) return '';
     if (typeof value.output === 'string') return value.output;
     if (value.value) return decodedToolText(value.value);
     if (value.text) return decodedToolText(value.text);
@@ -59,12 +59,12 @@ export function commandReadEvidence(command, commandActions = []) {
   const re = /\b(Get-Content|gc|cat|type)\s+(?:(?:-LiteralPath|-Path|-Raw)\s+)*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s;|\r\n]+))/gi;
   for (const m of body.matchAll(re)) {
     const path = m[2] || m[3] || m[4];
-    if (path && !/^[\-$@]|\*|\?/.test(path)) result.push({ path, basis: 'literal-read-command', primitive: m[1] });
+    if (path && !/^[-$@]|\*|\?/.test(path)) result.push({ path, basis: 'literal-read-command', primitive: m[1] });
   }
   // fs.readFile[Sync] calls are observed only as a stated read intention. A zero
   // exit code is process success, not proof that every branch ran.
   const fsRead = /\b(?:readFileSync|readFile)\s*\(\s*['"]([^'"\r\n]+)['"]/g;
-  for (const m of body.matchAll(fsRead)) if (!/^[\-$@]|\*|\?/.test(m[1])) result.push({ path: m[1], basis: 'literal-script-read', conditional: true });
+  for (const m of body.matchAll(fsRead)) if (!/^[-$@]|\*|\?/.test(m[1])) result.push({ path: m[1], basis: 'literal-script-read', conditional: true });
   const id = path => { const normalized = String(path).replace(/\\+/g, '/').replace(/\/+/g, '/'); return /^[A-Za-z]:\//.test(normalized) ? normalized.toLowerCase() : normalized; };
   return result.filter((x, i) => result.findIndex(o => id(o.path) === id(x.path)) === i);
 }

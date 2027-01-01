@@ -40,6 +40,33 @@ export function classificationNote(group) {
     UNSUPPORTED_SCHEMA:__ttUi('工具声明使用了当前适配器不支持的 Schema。'),
     ATTACHMENT_PROJECTION_UNSUPPORTED:__ttUi('当前投递路径不支持这类附件格式。'),
     ATTACHMENT_FILES_UNSUPPORTED:__ttUi('当前模型或投递路径不支持文件附件。'),
+    FS_SANDBOX_DENIED:__ttUi('文件操作超出当前沙箱允许边界，被宿主拦截。'),
+    SANDBOX_DENIED:__ttUi('命令或操作超出当前沙箱边界，被宿主拦截。'),
+    SANDBOX_UNAVAILABLE:__ttUi('当前环境没有可用的沙箱执行器。'),
+    SANDBOX_PREPARATION_FAILED:__ttUi('宿主准备沙箱运行环境时失败，目标操作未执行。'),
+    SANDBOX_ESCALATION_REJECTED:__ttUi('宿主记录沙箱提权申请被拒绝，不提供越界执行授权。'),
+    SANDBOX_ESCALATION_CANCELLED:__ttUi('宿主记录沙箱提权审批被取消。'),
+    SANDBOX_ESCALATION_UNAVAILABLE:__ttUi('宿主当前无法提供沙箱提权审批通道。'),
+    AUTO_REVIEW_DENIED:__ttUi('自动审核策略拒绝了本次调用，需核对策略规则与调用目标。'),
+    HOST_NOT_ALLOWED:__ttUi('当前策略不允许在该执行宿主上运行此操作。'),
+    HOST_UNAVAILABLE:__ttUi('目标执行宿主当前不可用，需核对连接与运行状态。'),
+    HOST_UNSUPPORTED:__ttUi('目标执行宿主不支持当前工具能力。'),
+    TOOL_REGISTRY_UNAVAILABLE:__ttUi('当前作用域未挂载可用的工具注册表。'),
+    INVALID_TOOL_COMPOSITION:__ttUi('工具组合或注册方式违反宿主契约。'),
+    CODE_RUN_UNAVAILABLE:__ttUi('程序执行模式当前不可用，需核对 PTC 运行时与配置。'),
+    CODE_RESET_FAILED:__ttUi('程序运行环境重置失败，状态可能未清空。'),
+    PTC_RUNTIME_UNAVAILABLE:__ttUi('PTC 运行时未挂载或当前不可用。'),
+    PATCH_SYNTAX:__ttUi('补丁文本不符合 apply_patch 语法格式，未修改任何文件。'),
+    FS_PATCH_MISMATCH:__ttUi('补丁上下文与当前文件内容不匹配，需先读取最新内容。'),
+    PATCH_SYMLINK_SOURCE:__ttUi('补丁拒绝通过符号链接直接修改目标文件。'),
+    PLAN_NOT_ACTIVE:__ttUi('当前会话未处于计划模式，不能退出计划模式。'),
+    MODEL_DOES_NOT_SUPPORT_IMAGES:__ttUi('当前模型声明不支持图像输入。'),
+    APP_ACCESS_DENIED:__ttUi('宿主策略拒绝访问目标桌面应用。'),
+    SYSTEM_INPUT_DENIED:__ttUi('宿主策略拒绝发送系统级输入事件。'),
+    STALE_SNAPSHOT:__ttUi('桌面快照已过期，需重新捕获后再操作。'),
+    SKILL_NOT_FOUND:__ttUi('请求的 Skill 不存在、已不可用或被当前预设排除。'),
+    SKILL_NOT_MODEL_INVOCABLE:__ttUi('该 Skill 声明为禁止模型自动调用。'),
+    LSP_UNAVAILABLE:__ttUi('当前工作区未就绪可用的语言服务器。'),
   };
   return codes[group.code] ?? (group.focus==='input'?__ttUi('返回指向附件内容、类型或容量限制。'):group.focus==='lookup'?__ttUi('脚本与退出状态提示探测可能未命中，需核对搜索目的。'):group.interpretation ?? __ttUi('按原始反馈核对具体原因。'));
 }
@@ -66,7 +93,7 @@ export function buildDiagnosisDraft({group,direction='overall',question='',prese
   const entries=group.entries??[],chosen=sampleRecords(entries),label=diagnosisDirections.find(d=>d.id===direction)?.long ?? __ttUi('综合核对');
   const selection=group.contextSelection;
   const measured=value=>value==null?__ttUi('未记录'):String(Math.round(value*10)/10)+(selection?.unit??'');
-  const powershell=entries.some(r=>r.powerShell),execution=powershell||entries.some(r=>/^run_?code$/i.test(r.tool));
+  const powershell=entries.some(r=>r.powerShell),execution=powershell||entries.some(r=>/^(?:cua_)?run_?code$/i.test(r.tool));
   const lines=[__ttUi`请诊断 ${preset} 预设下的「${group.label||group.tool||__ttUi('所选会话范围')}」。`,
     __ttUi`关注方向：${label}。`,
     __ttUi('若属正常探测、同轮已低成本自愈或遵从用户取消/拒绝，说明依据后直接结案；需调整时落到具体出口（宿主官方工具只评估预设级启停，严禁修改官方工具语义）。'),

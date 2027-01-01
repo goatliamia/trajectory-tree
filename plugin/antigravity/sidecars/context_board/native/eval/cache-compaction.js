@@ -25,6 +25,7 @@
   const CAUSE_META = {
     'compaction/prune': { label: t('工具结果裁短', 'Tool result prune'), short: 'prune', cls: 'prune' },
     'compaction/summary': { label: t('摘要压缩', 'Compaction summary'), short: 'summary', cls: 'summary' },
+    'image/offload': { label: t('图片卸载', 'Image offload'), short: 'img', cls: 'prune' },
     'session/reload': { label: t('会话重载 / 重启', 'Session reload'), short: 'reload', cls: 'reload' },
     'header/system': { label: t('请求头、系统段或模型信号', 'Header, system or model signal'), short: 'header', cls: 'header' },
     'idle-ttl': { label: t('长间隔回落', 'Long-gap drop'), short: 'gap', cls: 'ttl' },
@@ -39,7 +40,7 @@
     const important = new Set();
     for (let i = 0; i < requests.length; i++) {
       const r = requests[i];
-      if (r.drop || r.hadCompactionBefore || r.hadPruneBefore || r.hadReloadBefore) {
+      if (r.drop || r.hadCompactionBefore || r.hadPruneBefore || r.hadReloadBefore || r.hadImageOffloadBefore) {
         important.add(i);
         if (i > 0) important.add(i - 1);
       }
@@ -181,7 +182,7 @@
     }
 
     function renderCauseFilterBar() {
-      const order = ['compaction/prune', 'compaction/summary', 'session/reload', 'header/system', 'idle-ttl', 'unexplained'];
+      const order = ['compaction/prune', 'compaction/summary', 'image/offload', 'session/reload', 'header/system', 'idle-ttl', 'unexplained'];
       const pills = order.filter(c => (s.dropsByCause?.[c] || 0) > 0 || (c === 'compaction/summary' && s.compactions > 0) || (c === 'compaction/prune' && s.standalonePrunePasses > 0));
       if (!pills.length) return '';
       return `<div class="cache-cause-bar" role="group" aria-label="${t('按事件归因筛选', 'Filter by cause')}">
@@ -312,8 +313,9 @@
           deltaCls = pure > 0 ? 'is-warn' : '';
         } else if (a.kind === 'prune') {
           const p = a.prune;
+          const saved = p.netSavedTokens ?? p.shadowedTokenCount;
           title = `${t('独立工具裁短', 'Standalone prune')} (${p.prunedCount} ${t('条', 'ops')})`;
-          meta += ` · ${t('省下', 'saved')} ${fmtK(p.shadowedTokenCount)}`;
+          meta += ` · ${t('省下', 'saved')} ${fmtK(saved)}`;
           if (p.nextRequestDrop) {
             delta = `${t('缓存回落', 'drop')} ${fmtK(p.nextRequestDrop.lostCacheTokens)}`;
             deltaCls = 'is-warn';
@@ -353,7 +355,7 @@
       if (anchor?.kind === 'prune') {
         const p = anchor.prune;
         const d = p.nextRequestDrop;
-        const saved = p.shadowedTokenCount || 0;
+        const saved = (p.netSavedTokens ?? p.shadowedTokenCount) || 0;
         const lost = d?.lostCacheTokens || 0;
         const maxBar = Math.max(1, saved, lost);
         const ratioText = saved > 0 && lost > 0 ? `${decFmt.format(lost / saved)}×` : null;
@@ -428,7 +430,7 @@
           </div>
         </div>` : ''}
         <dl class="facts">
-          <div><dt>${t('上下文缩减', 'Context shrink')}</dt><dd class="mono">${fmtK(c.shadowedTokenCount)} → ${c.summaryEstimatedTokens == null ? '—' : '~' + fmtK(c.summaryEstimatedTokens)}</dd></div>
+          <div><dt>${t('上下文缩减', 'Context shrink')}</dt><dd class="mono">${fmtK(c.shadowedTokenCount)} → ${(c.checkpointEstimatedTokens ?? c.summaryEstimatedTokens) == null ? '—' : '~' + fmtK(c.checkpointEstimatedTokens ?? c.summaryEstimatedTokens)}${c.recentQuoteEstimatedTokens > 0 ? ` (${t('含近期引用', 'incl. recent')} ~${fmtK(c.recentQuoteEstimatedTokens)})` : ''}</dd></div>
           ${anchor.drop ? `<div><dt>${t('后续请求的缓存读取量', 'Cache reads on the next request')}</dt><dd class="mono">${fmtK(anchor.drop.prevCacheRead)} → ${fmtK(anchor.drop.currCacheRead)}</dd></div>` : ''}
           <div><dt>${t('15步读取构成', '15-call reads')}</dt><dd class="mono">${t('未改动重读', 'unmod')} ${pw.pureReReads ?? 0} · ${t('改后重读', 'mod')} ${pw.modifiedReReads ?? 0} / ${pw.readCalls ?? 0}</dd></div>
           <div><dt>${t('15步改写报错', '15-call edit errs')}</dt><dd class="mono">${pw.editErrors ?? 0} / ${pw.editCalls ?? 0}</dd></div>
