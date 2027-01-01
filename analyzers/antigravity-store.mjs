@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { CONTEXT_CATEGORIES } from '../lib/context-categories.mjs';
@@ -7,13 +7,24 @@ import { toolVisualFamily } from '../lib/tool-behavior.mjs';
 
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cache = new Map(), bodies = new WeakMap(), requestsByTurn = new WeakMap();
+const entryMeta = new WeakMap();
+const catalogCache = new Map();
+const CATALOG_CACHE_MAX = 8;
+const transcriptCache = new Map();
+const TRANSCRIPT_CACHE_MAX = 16;
+const CHECK_BYTES = 64;
+
+let cachedDatabaseSync = null;
+async function loadDatabaseSync() {
+  if (!cachedDatabaseSync) cachedDatabaseSync = (await import('node:sqlite')).DatabaseSync;
+  return cachedDatabaseSync;
+}
+
 const emptyTotals = () => ({ total: 0, ...Object.fromEntries(CONTEXT_CATEGORIES.map(c => [c.key, 0])) });
 const readDir = path => { try { return readdirSync(path); } catch { return []; } };
-const stamp = path => {
-  const wal = path.endsWith('-wal');
-  try { const s = statSync(path); return wal && s.size <= 32 ? 'no-wal' : `${s.mtimeMs}:${s.size}`; }
-  catch { return wal ? 'no-wal' : 'missing'; }
-};
+const statSafe = path => { try { return statSync(path); } catch { return null; } };
+const stampFromStat = (stat, isWal) => (!stat || (isWal && stat.size <= 32)) ? (isWal ? 'no-wal' : 'missing') : `${stat.mtimeMs}:${stat.size}`;
+const stamp = path => stampFromStat(statSafe(path), path.endsWith('-wal'));
 
 export function findAppDataDirs(env = process.env, home = homedir(), { includeAllProfiles = false } = {}) {
   if (env.ANTIGRAVITY_APP_DATA_DIR && !includeAllProfiles) return [env.ANTIGRAVITY_APP_DATA_DIR];
@@ -40,9 +51,30 @@ export function findAppDataDirs(env = process.env, home = homedir(), { includeAl
   return out;
 }
 
+export function conversationCatalogStamp(dirs = findAppDataDirs()) {
+  if (!dirs.length) return '';
+  let sig = '';
+  for (let i = 0; i < dirs.length; i++) {
+    const dir = dirs[i];
+    const dbPath = join(dir, 'conversation_summaries.db');
+    const projectsDir = join(dirname(dir), 'config', 'projects');
+    if (i) sig += '\n';
+    sig += `${dir}\0${stamp(dbPath)}\0${stamp(dbPath + '-wal')}\0${stamp(projectsDir)}`;
+  }
+  return sig;
+}
+
 export async function conversationCatalog(dirs = findAppDataDirs()) {
-  const { DatabaseSync } = await import('node:sqlite');
+  const sig = conversationCatalogStamp(dirs);
+  const hit = catalogCache.get(sig);
+  if (hit) {
+    catalogCache.delete(sig);
+    catalogCache.set(sig, hit);
+    return hit;
+  }
+  const DatabaseSync = await loadDatabaseSync();
   const titles = new Map();
+  let hadError = false;
   for (const dir of dirs) {
     const path = join(dir, 'conversation_summaries.db');
     if (!existsSync(path)) continue;
@@ -81,8 +113,12 @@ export async function conversationCatalog(dirs = findAppDataDirs()) {
           if (!info.parent) titles.set(key, { ...info, parent: row.parent_id });
         }
       }
-    } catch { /* Older or busy title indices fall back to short conversation IDs. */ }
+    } catch { hadError = true; /* Older or busy title indices fall back to short conversation IDs. */ }
     finally { db?.close(); }
+  }
+  if (!hadError) {
+    catalogCache.set(sig, titles);
+    while (catalogCache.size > CATALOG_CACHE_MAX) catalogCache.delete(catalogCache.keys().next().value);
   }
   return titles;
 }
@@ -93,7 +129,7 @@ export async function searchConversationSummaries(dirs = findAppDataDirs(), quer
   const tokens = trimmed.split(/\s+/).map(part => part.replace(/["*^():]/g, '')).filter(Boolean);
   if (!tokens.length) return [];
   const ftsQuery = tokens.map(token => `"${token}"*`).join(' AND ');
-  const { DatabaseSync } = await import('node:sqlite');
+  const DatabaseSync = await loadDatabaseSync();
   const matches = new Map();
   for (const dir of dirs) {
     const path = join(dir, 'conversation_summaries.db');
@@ -123,21 +159,69 @@ export async function searchConversationSummaries(dirs = findAppDataDirs(), quer
   return [...matches.values()].slice(0, limit);
 }
 
-export function listConversations(dirs = findAppDataDirs()) {
+export function listConversations(dirs = findAppDataDirs(), { skipTranscriptStats = null } = {}) {
   const entries = new Map();
   for (const appData of dirs) {
-    const databases = readDir(join(appData, 'conversations')).filter(name => name.endsWith('.db')).map(name => name.slice(0, -3));
-    const ids = new Set([...readDir(join(appData, 'brain')), ...databases]);
+    const convFiles = readDir(join(appData, 'conversations'));
+    const dbIds = new Set();
+    const walIds = new Set();
+    for (let i = 0; i < convFiles.length; i++) {
+      const name = convFiles[i];
+      if (name.endsWith('.db')) dbIds.add(name.slice(0, -3));
+      else if (name.endsWith('.db-wal')) walIds.add(name.slice(0, -7));
+    }
+    const brainIds = new Set(readDir(join(appData, 'brain')));
+    const ids = new Set([...brainIds, ...dbIds]);
     for (const id of ids) {
       if (!ID_RE.test(id)) continue;
-      const logs = join(appData, 'brain', id, '.system_generated', 'logs');
-      const path = join(logs, existsSync(join(logs, 'transcript_full.jsonl')) ? 'transcript_full.jsonl' : 'transcript.jsonl');
       const dbPath = join(appData, 'conversations', id + '.db');
-      const mtime = Math.max(...[path, dbPath, dbPath + '-wal'].map(p => { try { const s = statSync(p); return p.endsWith('-wal') && s.size <= 32 ? 0 : s.mtimeMs; } catch { return 0; } }));
-      if (mtime > (entries.get(id)?.mtime ?? 0)) entries.set(id, { id, path, dbPath, mtime, appData });
+      const dbStat = dbIds.has(id) ? statSafe(dbPath) : null;
+      const walStat = walIds.has(id) ? statSafe(dbPath + '-wal') : null;
+      const skipTx = Boolean(dbStat && skipTranscriptStats && skipTranscriptStats.has(dbPath));
+      let path = '';
+      let pathStat = null;
+      if (skipTx) {
+        path = skipTranscriptStats.get(dbPath) || '';
+      } else {
+        const logs = join(appData, 'brain', id, '.system_generated', 'logs');
+        path = join(logs, 'transcript.jsonl');
+        if (brainIds.has(id)) {
+          const fullPath = join(logs, 'transcript_full.jsonl');
+          const fullStat = statSafe(fullPath);
+          if (fullStat) {
+            path = fullPath;
+            pathStat = fullStat;
+          } else {
+            pathStat = statSafe(path);
+          }
+        }
+      }
+      const pathMtime = pathStat ? pathStat.mtimeMs : 0;
+      const dbMtime = dbStat ? dbStat.mtimeMs : 0;
+      const walMtime = walStat && walStat.size > 32 ? walStat.mtimeMs : 0;
+      const mtime = Math.max(pathMtime, dbMtime, walMtime);
+      if (mtime > (entries.get(id)?.mtime ?? 0)) {
+        const entry = { id, path, dbPath, mtime, appData };
+        const anyFile = Boolean(dbStat || walStat || pathStat);
+        const sizeBytes = anyFile ? (dbStat?.size || 0) + (walStat?.size || 0) + (pathStat?.size || 0) : null;
+        const dbStamp = `${stampFromStat(dbStat, false)}:${stampFromStat(walStat, true)}`;
+        entryMeta.set(entry, {
+          version: skipTx ? `${id}:db:${dbStamp}` : `${id}:${stampFromStat(pathStat, false)}:${dbStamp}`,
+          dbVersion: `${id}:db:${dbStamp}`,
+          sizeBytes,
+          dbSize: dbStat?.size ?? 0,
+          pathSize: pathStat?.size ?? 0,
+          dbExists: Boolean(dbStat),
+        });
+        entries.set(id, entry);
+      }
     }
   }
   return [...entries.values()].sort((a, b) => b.mtime - a.mtime);
+}
+
+export function conversationEntryMeta(entry) {
+  return entry ? entryMeta.get(entry) || null : null;
 }
 
 export const conversationVersion = entry => `${entry.id}:${[entry.path, entry.dbPath, entry.dbPath + '-wal'].map(stamp).join(':')}`;
@@ -148,14 +232,113 @@ export function resolveConversation(id, entries = listConversations()) {
 }
 
 function estimate(text) {
+  const len = text.length;
+  if (!len) return 0;
   let cjk = 0;
-  for (const ch of text) if (/[\u3400-\u9fff]/u.test(ch)) cjk++;
-  return text.length ? Math.max(1, Math.round(cjk * .68 + (text.length - cjk) / 3.8)) : 0;
+  for (let i = 0; i < len; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0x3400 && code <= 0x9fff) cjk++;
+  }
+  return Math.max(1, Math.round(cjk * 0.68 + (len - cjk) / 3.8));
 }
+
+function parseJsonlChunk(text, out) {
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+    try {
+      const row = JSON.parse(line);
+      if (row && Number.isInteger(row.step_index)) out.push(row);
+    } catch {}
+  }
+}
+
+function readExact(fd, buffer, position) {
+  let offset = 0;
+  while (offset < buffer.length) {
+    const n = readSync(fd, buffer, offset, buffer.length - offset, position + offset);
+    if (n <= 0) break;
+    offset += n;
+  }
+  return offset === buffer.length ? buffer : buffer.subarray(0, offset);
+}
+
+function buildTranscriptCacheEntry(buf, size, mtimeMs) {
+  const lastNl = buf.lastIndexOf(0x0a);
+  const committedOffset = lastNl >= 0 ? lastNl + 1 : 0;
+  const committedRows = [];
+  if (committedOffset > 0) parseJsonlChunk(buf.subarray(0, committedOffset).toString('utf8'), committedRows);
+  const rows = committedOffset < buf.length ? committedRows.slice() : committedRows;
+  if (committedOffset < buf.length) parseJsonlChunk(buf.subarray(committedOffset).toString('utf8'), rows);
+  const headBuf = Buffer.from(buf.subarray(0, Math.min(CHECK_BYTES, buf.length)));
+  const tailStart = Math.max(0, committedOffset - CHECK_BYTES);
+  const tailCheckBuf = Buffer.from(buf.subarray(tailStart, committedOffset));
+  return { size, mtimeMs, committedOffset, committedRows, rows, headBuf, tailCheckBuf };
+}
+
+function setTranscriptCache(path, entry) {
+  transcriptCache.delete(path);
+  transcriptCache.set(path, entry);
+  while (transcriptCache.size > TRANSCRIPT_CACHE_MAX) {
+    transcriptCache.delete(transcriptCache.keys().next().value);
+  }
+}
+
 export function transcriptRows(path) {
-  if (!existsSync(path)) return [];
-  return readFileSync(path, 'utf8').split(/\r?\n/).flatMap(line => { try { const row = JSON.parse(line); return row && Number.isInteger(row.step_index) ? [row] : []; } catch { return []; } });
+  const info = statSafe(path);
+  if (!info || !info.isFile()) {
+    transcriptCache.delete(path);
+    return [];
+  }
+  const prev = transcriptCache.get(path);
+  if (prev && prev.size === info.size && prev.mtimeMs === info.mtimeMs) {
+    setTranscriptCache(path, prev);
+    return prev.rows.slice();
+  }
+  if (prev && info.size > prev.size && prev.committedOffset > 0 && prev.committedOffset <= info.size) {
+    let fd;
+    try {
+      fd = openSync(path, 'r');
+      const headProbe = readExact(fd, Buffer.allocUnsafe(prev.headBuf.length), 0);
+      if (headProbe.equals(prev.headBuf)) {
+        const tailCheckLen = prev.tailCheckBuf.length;
+        const readFrom = prev.committedOffset - tailCheckLen;
+        const deltaBuf = readExact(fd, Buffer.allocUnsafe(info.size - readFrom), readFrom);
+        if (deltaBuf.length >= tailCheckLen && deltaBuf.subarray(0, tailCheckLen).equals(prev.tailCheckBuf)) {
+          const appended = deltaBuf.subarray(tailCheckLen);
+          const lastNl = appended.lastIndexOf(0x0a);
+          const newCommittedLen = lastNl >= 0 ? lastNl + 1 : 0;
+          const committedRows = prev.committedRows.slice();
+          if (newCommittedLen > 0) parseJsonlChunk(appended.subarray(0, newCommittedLen).toString('utf8'), committedRows);
+          const rows = newCommittedLen < appended.length ? committedRows.slice() : committedRows;
+          if (newCommittedLen < appended.length) parseJsonlChunk(appended.subarray(newCommittedLen).toString('utf8'), rows);
+          const committedOffset = prev.committedOffset + newCommittedLen;
+          const tailCheckEnd = tailCheckLen + newCommittedLen;
+          const tailCheckStart = Math.max(0, tailCheckEnd - CHECK_BYTES);
+          const tailCheckBuf = Buffer.from(deltaBuf.subarray(tailCheckStart, tailCheckEnd));
+          const updated = {
+            size: info.size,
+            mtimeMs: info.mtimeMs,
+            committedOffset,
+            committedRows,
+            rows,
+            headBuf: prev.headBuf,
+            tailCheckBuf,
+          };
+          setTranscriptCache(path, updated);
+          return updated.rows.slice();
+        }
+      }
+    } catch { /* Fall through to full read on transient race or I/O error. */ }
+    finally { if (fd !== undefined) closeSync(fd); }
+  }
+  const buf = readFileSync(path);
+  const fresh = buildTranscriptCacheEntry(buf, info.size, info.mtimeMs);
+  setTranscriptCache(path, fresh);
+  return fresh.rows.slice();
 }
+
 function skillCall(call) {
   if (!/^(?:read_file|view_file|read)$/i.test(call.name)) return false;
   let args; try { args = JSON.parse(call.args); } catch { return false; }
@@ -335,7 +518,7 @@ export async function buildConversationSnapshot(entry) {
   let requests = [], sourceError = '';
   const evidence = {};
   if (existsSync(entry.dbPath)) {
-    try { requests = await readRequests(entry.dbPath, evidence); }
+    try { requests = await readRequests(entry.dbPath, evidence, { onlyLatestPrompt: true }); }
     catch { sourceError = '请求数据库暂不可读；仅展示 transcript 已记录用量。'; }
   }
   if (!requests.length) requests = rows.filter(r => r.type === 'PLANNER_RESPONSE').map(transcriptRequest);

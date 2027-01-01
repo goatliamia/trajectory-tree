@@ -24,7 +24,7 @@ function walkRelative(dir, prefix) {
 function collectSidecarFiles() {
   return [
     'plugin.json', 'assets/logo.svg',
-    ...['sidecar.json', 'package.json', 'index.html', 'main.mjs', 'usage-data.mjs',
+    ...['sidecar.json', 'package.json', 'index.html', 'main.mjs', 'usage-data.mjs', 'usage-cache.mjs', 'usage-worker.mjs',
       'app.js', 'styles.css', 'fonts/Geist-Variable.woff2', 'fonts/GeistMono-Variable.woff2', 'fonts/LICENSE.txt']
       .map(name => 'sidecars/context_board/' + name),
     ...walkRelative(join(source, 'sidecars/context_board/native'), 'sidecars/context_board/native'),

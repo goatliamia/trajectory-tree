@@ -9,6 +9,7 @@ import { scanZstdFrames } from '../lib/zstd-frames.mjs';
 import { listCodexThreads } from './codex-reader.mjs';
 import {
   conversationCatalog,
+  conversationEntryMeta,
   conversationVersion,
   findAppDataDirs,
   listConversations,
@@ -443,29 +444,60 @@ export async function discoverDshSessions(options = {}) {
   return { host: 'dsh', root: dshSessionsDir, exists: existsSync(dshSessionsDir), sessions };
 }
 
+const SKIP_ANTIGRAVITY_BRAIN_DIRS = new Set([
+  '.system_generated',
+  'browser_sandbox',
+  'browser_evidence',
+  'scratch',
+  'node_modules',
+  '.git',
+]);
+
 async function listNestedAntigravityLogs(dirs, existingIds, signal) {
   const extra = [];
   for (const appData of dirs) {
     const brainDir = join(appData, 'brain');
-    const files = await walkFiles(brainDir, {
-      maxDepth: 6,
-      predicate: name => name === 'transcript_full.jsonl' || name === 'transcript.jsonl',
-      signal,
-    });
+    if (!existsSync(brainDir)) continue;
     const byId = new Map();
-    for (const file of files) {
-      const logsDir = dirname(file);
-      if (basename(logsDir) !== 'logs' || basename(dirname(logsDir)) !== '.system_generated') continue;
-      const id = basename(dirname(dirname(logsDir)));
-      if (!UUID_RE.test(id) || existingIds.has(id)) continue;
-      const isFull = basename(file) === 'transcript_full.jsonl';
-      const prev = byId.get(id);
-      if (!prev || (isFull && !prev.isFull)) {
-        const info = await stat(file).catch(() => null);
-        if (info) byId.set(id, { id, path: file, dbPath: join(appData, 'conversations', id + '.db'), mtime: info.mtimeMs, appData, isFull });
+    async function visit(dir, depth) {
+      signal?.throwIfAborted();
+      let entries;
+      try { entries = await readdir(dir, { withFileTypes: true }); }
+      catch { return; }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const name = entry.name;
+        if (SKIP_ANTIGRAVITY_BRAIN_DIRS.has(name)) continue;
+        const full = join(dir, name);
+        if (UUID_RE.test(name)) {
+          // Flat depth-0 UUID directories are already enumerated by listConversations;
+          // never descend into UUID directories (which contain huge browser_sandbox/step trees).
+          if (depth >= 1 && !existingIds.has(name) && !byId.has(name)) {
+            const logsDir = join(full, '.system_generated', 'logs');
+            const fullFile = join(logsDir, 'transcript_full.jsonl');
+            let file = fullFile;
+            let info = await stat(fullFile).catch(() => null);
+            if (!info) {
+              file = join(logsDir, 'transcript.jsonl');
+              info = await stat(file).catch(() => null);
+            }
+            if (info && info.isFile()) {
+              byId.set(name, {
+                id: name,
+                path: file,
+                dbPath: join(appData, 'conversations', name + '.db'),
+                mtime: info.mtimeMs,
+                appData,
+              });
+            }
+          }
+          continue;
+        }
+        if (depth < 4) await visit(full, depth + 1);
       }
     }
-    for (const { isFull: _, ...entry } of byId.values()) extra.push(entry);
+    await visit(brainDir, 0);
+    for (const entry of byId.values()) extra.push(entry);
   }
   return extra;
 }
@@ -515,7 +547,10 @@ export async function discoverAntigravitySessions(options = {}) {
       ? normalizeProjectPath(workspaceOrProject)
       : { projectKey: meta?.project || '', projectName: meta?.projectName || '', cwd: null };
     if (meta?.projectName) project.projectName = meta.projectName;
-    const sizeBytes = sumExistingBytes([entry.dbPath, entry.dbPath + '-wal', entry.path]);
+    const preStat = conversationEntryMeta(entry);
+    const sizeBytes = preStat ? preStat.sizeBytes : sumExistingBytes([entry.dbPath, entry.dbPath + '-wal', entry.path]);
+    const revision = preStat ? preStat.version : conversationVersion(entry);
+    const dbExists = preStat ? preStat.dbExists : existsSync(entry.dbPath);
     return {
       host: 'antigravity',
       id: entry.id,
@@ -527,9 +562,9 @@ export async function discoverAntigravitySessions(options = {}) {
       updatedAt: Math.round(entry.mtime),
       startedAt: meta?.createdAt ?? null,
       sizeBytes,
-      revision: conversationVersion(entry),
+      revision,
       source: 'antigravity-local-store',
-      locator: { file: existsSync(entry.dbPath) ? entry.dbPath : entry.path, id: entry.id, dbPath: entry.dbPath, transcriptPath: entry.path, appData: entry.appData },
+      locator: { file: dbExists ? entry.dbPath : entry.path, id: entry.id, dbPath: entry.dbPath, transcriptPath: entry.path, appData: entry.appData },
       capabilities: ['trace', 'eval', 'code-execution', 'context-matrix', 'request-usage', 'cache-compaction'],
     };
   });
