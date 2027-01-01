@@ -4,7 +4,7 @@ import {followDshTheme} from './host-theme.js';
 followDshTheme();
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const tokens=value=>value==null?'—':value>=1000?(value/1000).toFixed(1)+'k':Math.round(value).toLocaleString(globalThis.__trajectoryLocale??'zh-CN');
+const tokens=value=>{if(value==null||!Number.isFinite(value))return '—';const abs=Math.abs(value),unit=(div,suffix)=>{const v=value/div;return v.toFixed(Math.abs(v)>=10?1:2).replace(/\.?0+$/,'')+suffix;};if(abs>=1e12)return unit(1e12,'T');if(abs>=1e9)return unit(1e9,'B');if(abs>=1e6)return unit(1e6,'M');if(abs>=1e3)return unit(1e3,'K');return Math.round(value).toLocaleString(globalThis.__trajectoryLocale??'zh-CN');};
 const date=value=>new Intl.DateTimeFormat(globalThis.__trajectoryLocale??'zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(value);
 const categoryInfo={
   system:{label:'系统提示',color:'system',title:'系统提示',description:'预设引导与当前插件注册的提示片段。'},

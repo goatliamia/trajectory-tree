@@ -344,7 +344,20 @@ return {currentContextScene};
 const {mountCurrentContext}=(()=>{
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const format = value => value >= 1000 ? (value / 1000).toFixed(value >= 100000 ? 0 : 1) + 'k' : Math.round(value).toLocaleString();
+const format = value => {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  const unit = (div, suffix) => {
+    const scaled = value / div;
+    const digits = Math.abs(scaled) >= 10 ? 1 : 2;
+    return scaled.toFixed(digits).replace(/\.?0+$/, '') + suffix;
+  };
+  if (abs >= 1e12) return unit(1e12, 'T');
+  if (abs >= 1e9) return unit(1e9, 'B');
+  if (abs >= 1e6) return unit(1e6, 'M');
+  if (abs >= 1e3) return unit(1e3, 'K');
+  return Math.round(value).toLocaleString();
+};
 function stylesheet() {}
 
 function mountCurrentContext(host, { sessionId, active = false, base = '/analysis-view/current-context' } = {}) {
@@ -413,7 +426,9 @@ function mountCurrentContext(host, { sessionId, active = false, base = '/analysi
         else { selected = null; detail.querySelector('h3').textContent = '选择一个内容片段'; detail.querySelector('.cc-meta').textContent = '请求来源 · 按内容分类分区'; detail.querySelector('p').textContent = '单击阅读内容，双击进入或返回，滚轮连续缩放。'; detail.querySelector('.cc-open').hidden = true; }
       }
       empty.hidden = data.items.length > 0; empty.textContent = '当前还没有保留内容。';
-      find('.cc-total').innerHTML = format(data.totals.total) + '<small>tokens</small>';
+      const totalNode = find('.cc-total');
+      totalNode.innerHTML = format(data.totals.total) + '<small>tokens</small>';
+      totalNode.title = Math.round(data.totals.total).toLocaleString() + ' tokens';
       const categories = new Set(data.items.map(item => item.category));
       find('.cc-count').textContent = data.items.length + ' 段 · ' + categories.size + ' 类 · 估算';
       note(data.contextWindow ? (data.totals.total / data.contextWindow * 100).toFixed(1) + '% 窗口' : '已同步');
@@ -514,6 +529,8 @@ const state = {
   selectedConv: '', // '' follows the host-bound conversation, never latest mtime
   etag: '',
   snap: null,
+  lastConvSignature: '',
+  lastRenderedEtag: '',
   usage: null,
   usageMode: '',
   usageProject: '', usageDays: '7', heatPage: 0,
@@ -526,8 +543,16 @@ const state = {
 
 const fmt = (n) => {
   if (n == null || !Number.isFinite(n)) return '—';
-  if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + 'M';
-  if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+  const abs = Math.abs(n);
+  const unit = (div, suffix) => {
+    const val = n / div;
+    const digits = Math.abs(val) >= 10 ? 1 : 2;
+    return val.toFixed(digits).replace(/\.?0+$/, '') + suffix;
+  };
+  if (abs >= 1e12) return unit(1e12, 'T');
+  if (abs >= 1e9) return unit(1e9, 'B');
+  if (abs >= 1e6) return unit(1e6, 'M');
+  if (abs >= 1e3) return unit(1e3, 'K');
   return String(Math.round(n));
 };
 const pct = (n, total) => (total > 0 ? ((n / total) * 100).toFixed(1) + '%' : '—');
@@ -590,17 +615,28 @@ function ensureNativeTreemapMounted() {
   });
 }
 
+function convSignature(conversations, snapConvId, empty = false) {
+  const list = conversations || [];
+  let sig = `${empty ? 'E' : 'S'}|${state.selectedConv}|${snapConvId || ''}|${window.sidecar?.conversationId || ''}|${list.length}`;
+  for (let i = 0; i < list.length; i++) sig += `\0${list[i].id}:${list[i].title || ''}`;
+  return sig;
+}
+
 function renderHeader(snap, conversations) {
-  const select = $('conv-select');
-  const hostConv = window.sidecar?.conversationId || '';
-  const currentTitle = conversations?.find(c => c.id === snap.conversationId)?.title || '当前对话';
-  const options = [
-    `<option value="">${state.selectedConv ? '跟随当前对话' : esc(currentTitle) + '（当前）'}</option>`,
-    ...(conversations || []).filter(c => c.id !== (hostConv || (!state.selectedConv && snap.conversationId)) || c.id === state.selectedConv).map(
-      (c) => `<option value="${esc(c.id)}" ${state.selectedConv === c.id ? 'selected' : ''}>${esc(c.title || '未命名对话')}</option>`
-    ),
-  ];
-  select.innerHTML = options.join('');
+  const sig = convSignature(conversations, snap.conversationId);
+  if (sig !== state.lastConvSignature) {
+    state.lastConvSignature = sig;
+    const select = $('conv-select');
+    const hostConv = window.sidecar?.conversationId || '';
+    const currentTitle = conversations?.find(c => c.id === snap.conversationId)?.title || '当前对话';
+    const options = [
+      `<option value="">${state.selectedConv ? '跟随当前对话' : esc(currentTitle) + '（当前）'}</option>`,
+      ...(conversations || []).filter(c => c.id !== (hostConv || (!state.selectedConv && snap.conversationId)) || c.id === state.selectedConv).map(
+        (c) => `<option value="${esc(c.id)}" ${state.selectedConv === c.id ? 'selected' : ''}>${esc(c.title || '未命名对话')}</option>`
+      ),
+    ];
+    select.innerHTML = options.join('');
+  }
 
   const pill = $('live-pill');
   pill.classList.remove('is-error');
@@ -705,7 +741,7 @@ function selectHeatCell(chat, family, modeName = '') {
       <small>${esc(response)}</small></li>`;
   }).join('');
   $('heat-detail').innerHTML = `<div class="matrix-selection"><strong>${esc(chat.title || '未命名对话')} · ${esc(family.name)}${modeName ? ' · ' + esc(modeName) : ''}</strong>
-    <span>${exact(cell.requests)} 次请求</span><span>${exact(cell.totalTokens)} Token</span><span>${speed(cell.tps)} tok/s</span></div>
+    <span>${exact(cell.requests)} 次请求</span><span title="${exact(cell.totalTokens)} Token">${fmt(cell.totalTokens)} Token</span><span>${speed(cell.tps)} tok/s</span></div>
     <div class="model-breakdown"><span>模型内占比</span><ul>${breakdown}</ul></div>`;
 }
 
@@ -753,7 +789,7 @@ function renderModelMatrix(data) {
     }).join('');
     return `<tr><th scope="row" class="chat-heading"><button type="button" data-usage-chat="${esc(chat.id)}" title="打开对话 · ${esc(name)}">${esc(name)} <i aria-hidden="true">↗</i></button>
       <small>${exact(chat.requests)} 次请求 · ${speed(chat.tps)} tok/s${chat.children ? ' · 含子会话' : ''}</small></th>${heat}
-      <td class="matrix-total"><span class="mobile-token-label">Token </span>${exact(chat.totalTokens)}</td></tr>`;
+      <td class="matrix-total" title="${exact(chat.totalTokens)} Token"><span class="mobile-token-label">Token </span>${fmt(chat.totalTokens)}</td></tr>`;
   }).join('');
   const previous = state.heatSelection;
   const chat = visible.find(c => c.id === previous?.id && c.modelUsage.length) || visible.find(c => c.modelUsage.length);
@@ -775,7 +811,8 @@ function renderUsage(data) {
   state.usageMode = data.model;
   $('usage-scope').textContent = `${$('usage-days').selectedOptions[0].text} · ${exact(chats.length)} 个主对话 · ${exact(t.requests)} 次请求`;
   $('usage-content').classList.toggle('hidden', !chats.length);
-  $('u-total').textContent = exact(t.totalTokens);
+  $('u-total').textContent = fmt(t.totalTokens);
+  $('u-total').title = t.totalTokens == null ? '' : `${exact(t.totalTokens)} Token`;
   $('u-total-note').textContent = t.completeRequests === t.requests && t.requests ? '含缓存读取与写入' : `${exact(t.completeRequests)} / ${exact(t.requests)} 次请求有完整用量`;
   $('u-tps').textContent = speed(t.tps);
   $('u-tps-note').textContent = t.timedRequests ? `${exact(t.timedRequests)} 次有流式计时` : '暂无流式计时样本';
@@ -792,7 +829,7 @@ function renderUsage(data) {
       start = end;
       if (!largest || value > largest.value) largest = { label, value, share };
     }
-    return `<li><i style="background:${color}"></i><span>${label}</span><b>${exact(value)}</b><small>${share}</small></li>`;
+    return `<li title="${esc(label)} · ${exact(value)} Token"><i style="background:${color}"></i><span>${label}</span><b>${fmt(value)}</b><small>${share}</small></li>`;
   }).join('');
   ring.style.background = stops.length ? `conic-gradient(${stops.join(',')})` : 'var(--sw-fill)';
   ring.setAttribute('aria-label', 'Token 构成，' + USAGE_PARTS.map(([key, label]) => label + ' ' + exact(t[key])).join('，'));
@@ -848,6 +885,7 @@ function switchTab(nextTab) {
 let pollTimer, pollRequest, pollEpoch = 0;
 function clearSnapshot(message, sessionChanged = false) {
   state.snap = null; state.etag = ''; state.mountedSession = null;
+  state.lastRenderedEtag = '';
   if (sessionChanged) state.frames = { trace: null, eval: null };
   state.ccInstance?.destroy(); state.ccInstance = null;
   $('cc-host').textContent = message;
@@ -879,7 +917,11 @@ async function poll() {
     if (epoch !== pollEpoch) return;
     if (res.empty) {
       clearSnapshot('当前会话暂无请求记录，请选择要查看的会话。', Boolean(state.snap));
-      $('conv-select').innerHTML = '<option value="">当前对话</option>' + (res.conversations || []).map(c => '<option value="' + esc(c.id) + '">' + esc(c.title || '未命名对话') + '</option>').join('');
+      const emptySig = convSignature(res.conversations, '', true);
+      if (emptySig !== state.lastConvSignature) {
+        state.lastConvSignature = emptySig;
+        $('conv-select').innerHTML = '<option value="">当前对话</option>' + (res.conversations || []).map(c => '<option value="' + esc(c.id) + '">' + esc(c.title || '未命名对话') + '</option>').join('');
+      }
       $('live-label').textContent = '暂无记录';
       if (chooseStartTab && !conv) switchTab('usage');
       renderAll();
@@ -888,7 +930,11 @@ async function poll() {
         state.etag = res.etag; state.snap = res;
       }
       if (state.snap) {
-        renderHeader(state.snap, res.conversations);
+        const sig = convSignature(res.conversations, state.snap.conversationId);
+        if (!res.unchanged || sig !== state.lastConvSignature || state.lastRenderedEtag !== state.etag || $('live-pill').classList.contains('is-error')) {
+          renderHeader(state.snap, res.conversations);
+          state.lastRenderedEtag = state.etag;
+        }
         if (!res.unchanged) { renderAll(); ensureNativeTreemapMounted(); state.ccInstance?.refresh(0); }
       }
     }

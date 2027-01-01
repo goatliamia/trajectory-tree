@@ -4,7 +4,20 @@ import { CONTEXT_CATEGORIES, currentContextScene } from './model.js';
 import {ui} from './ui-locale.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const format = value => value >= 1000 ? (value / 1000).toFixed(value >= 100000 ? 0 : 1) + 'k' : Math.round(value).toLocaleString();
+const format = value => {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  const unit = (div, suffix) => {
+    const scaled = value / div;
+    const digits = Math.abs(scaled) >= 10 ? 1 : 2;
+    return scaled.toFixed(digits).replace(/\.?0+$/, '') + suffix;
+  };
+  if (abs >= 1e12) return unit(1e12, 'T');
+  if (abs >= 1e9) return unit(1e9, 'B');
+  if (abs >= 1e6) return unit(1e6, 'M');
+  if (abs >= 1e3) return unit(1e3, 'K');
+  return Math.round(value).toLocaleString();
+};
 function stylesheet(name) {
   const href = new URL(name, import.meta.url).href;
   if ([...document.querySelectorAll('link[rel=stylesheet]')].some(link => link.href === href)) return;
@@ -79,7 +92,9 @@ export function mountCurrentContext(host, { sessionId, active = false, base = '/
         else { selected = null; detail.querySelector('h3').textContent = __ttUi('选择一个内容片段'); detail.querySelector('.cc-meta').textContent = __ttUi('当前保留 · 按内容分类分区'); detail.querySelector('p').textContent = __ttUi('单击阅读内容，双击进入或返回，滚轮连续缩放。'); detail.querySelector('.cc-open').hidden = true; }
       }
       empty.hidden = data.items.length > 0; empty.textContent = __ttUi('当前还没有保留内容。');
-      find('.cc-total').innerHTML = format(data.totals.total) + '<small>tokens</small>';
+      const totalNode = find('.cc-total');
+      totalNode.innerHTML = format(data.totals.total) + '<small>tokens</small>';
+      totalNode.title = Math.round(data.totals.total).toLocaleString() + ' tokens';
       const categories = new Set(data.items.map(item => item.category));
       find('.cc-count').textContent = data.items.length + __ttUi(' 段 · ') + categories.size + __ttUi(' 类 · 估算');
       note(data.contextWindow ? (data.totals.total / data.contextWindow * 100).toFixed(1) + __ttUi('% 窗口') : __ttUi('已同步'));

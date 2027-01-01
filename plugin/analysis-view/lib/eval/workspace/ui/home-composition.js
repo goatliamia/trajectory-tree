@@ -5,7 +5,7 @@ import {tileLayout} from './treemap.js';
 import {createZoomTreemap,zoomMapOverlay,zoomMapIndex} from './zoom-treemap.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const compact=value=>value==null?'—':value>=1000?(value/1000).toFixed(1)+'k':Math.round(value).toLocaleString('zh-CN');
+const compact=value=>{if(value==null||!Number.isFinite(value))return '—';const abs=Math.abs(value),unit=(div,suffix)=>{const v=value/div;return v.toFixed(Math.abs(v)>=10?1:2).replace(/\.?0+$/,'')+suffix;};if(abs>=1e12)return unit(1e12,'T');if(abs>=1e9)return unit(1e9,'B');if(abs>=1e6)return unit(1e6,'M');if(abs>=1e3)return unit(1e3,'K');return Math.round(value).toLocaleString('zh-CN');};
 const percent=(value,total)=>total?(value/total*100).toFixed(1)+'%':'—';
 const origins={official:{name:__ttUi('DSH 官方'),short:__ttUi('官方')},personal:{name:__ttUi('个人与项目'),short:__ttUi('个人')},plugin:{name:__ttUi('我装的插件'),short:__ttUi('插件')},unknown:{name:__ttUi('来源待确认'),short:__ttUi('待确认')}};
 

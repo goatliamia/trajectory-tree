@@ -3,7 +3,7 @@ import {tileLayout} from './treemap.js';
 import {createZoomTreemap,zoomMapOverlay,zoomMapIndex} from './zoom-treemap.js';
 import { renderOverlapOverview } from './overlap-preview.js';
 const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const n=value=>value>=1000?(value/1000).toFixed(1)+'k':Number(value??0).toLocaleString('zh-CN');
+const n=value=>{if(value==null||!Number.isFinite(value))return '—';const abs=Math.abs(value),unit=(div,suffix)=>{const v=value/div;return v.toFixed(Math.abs(v)>=10?1:2).replace(/\.?0+$/,'')+suffix;};if(abs>=1e12)return unit(1e12,'T');if(abs>=1e9)return unit(1e9,'B');if(abs>=1e6)return unit(1e6,'M');if(abs>=1e3)return unit(1e3,'K');return Math.round(value).toLocaleString('zh-CN');};
 export const skillModifiedAfterRead=skill=>skill.variants?.length?skill.variants.some(v=>v.freshness?.modifiedAfterLastRead):skill.usage?.lastLoadedAt!=null&&skill.modifiedAt>skill.usage.lastLoadedAt;
 function coverage(skills,counts,ui){
   const used=skills.filter(s=>(counts.get(s.name)??0)>0).length,total=skills.length,changes=skills.filter(skillModifiedAfterRead).length;

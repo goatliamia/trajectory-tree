@@ -4,7 +4,7 @@ import { skillPresetControls } from './capability-management.js';
 import { renderOverlapExamples } from './overlap-preview.js';
 import { originInfo } from './variants.js';
 const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const n=value=>value==null?'—':value>=1000?(value/1000).toFixed(1)+'k':Math.round(value).toLocaleString('zh-CN');
+const n=value=>{if(value==null||!Number.isFinite(value))return '—';const abs=Math.abs(value),unit=(div,suffix)=>{const v=value/div;return v.toFixed(Math.abs(v)>=10?1:2).replace(/\.?0+$/,'')+suffix;};if(abs>=1e12)return unit(1e12,'T');if(abs>=1e9)return unit(1e9,'B');if(abs>=1e6)return unit(1e6,'M');if(abs>=1e3)return unit(1e3,'K');return Math.round(value).toLocaleString('zh-CN');};
 const DAY=86400000,ZONE=8*3600000;
 const day=ts=>new Date(ts+ZONE).toISOString().slice(0,10);
 const short=ts=>ts==null?__ttUi('未观测'):day(ts).slice(5).replace('-','/');
@@ -12,20 +12,45 @@ const full=ts=>ts==null?__ttUi('未观测'):new Intl.DateTimeFormat('zh-CN',{tim
 const badge=s=>`<span class="origin-badge ${s.provenance?.origin??'unknown'}">${originInfo[s.provenance?.origin??'unknown'].short}</span>`;
 const kinds={skill:__ttUi('Skill 调用'),read:__ttUi('正文读取'),manual:__ttUi('手动唤起')};
 
-export function skillWindow(preset,period=preset.statistics.usage.period??7,names=null){
-  const asOf=preset.statistics.usage.asOf??preset.skillManagement?.capturedAt??Date.now();
-  // Usage is refreshed independently of the static description analysis.
-  const eventsBySkill=Array.isArray(preset.skills)?[...preset.skills,...preset.disabledSkills??[]]
-    .flatMap(skill=>(skill.usage?.events??[]).map(event=>({...event,name:skill.name}))):preset.skillManagement?.events??[];
-  const source=eventsBySkill.filter(event=>event.time!=null&&event.time<=asOf&&(!names||names.has(event.name)));
+function buildSkillWindowFromEvents(source,period,asOf){
   const end=Math.floor((asOf+ZONE)/DAY)*DAY-ZONE+DAY;
-  const start=period==='all'?Math.floor(((Math.min(...source.map(row=>row.time),asOf))+ZONE)/DAY)*DAY-ZONE:end-Number(period)*DAY;
+  let minTime=asOf;
+  if(period==='all'){
+    for(const row of source)if(row.time<minTime)minTime=row.time;
+  }
+  const start=period==='all'?Math.floor((minTime+ZONE)/DAY)*DAY-ZONE:end-Number(period)*DAY;
   const span=Math.max(1,Math.ceil((end-start)/DAY)),step=Math.max(1,Math.ceil(span/30));
   const bucket=Number(period)===1?3600000:step*DAY;
   const bins=Array.from({length:Math.ceil((end-start)/bucket)},(_,i)=>({start:start+i*bucket,end:Math.min(end,start+(i+1)*bucket),skill:0,read:0,manual:0,total:0}));
-  const events=source.filter(row=>row.time>=start&&row.time<end);
-  for(const event of events){const bin=bins[Math.floor((event.time-start)/bucket)];if(!bin)continue;bin[event.kind]=(bin[event.kind]??0)+1;bin.total++;}
-  return {events,bins,start,end,asOf,hourly:bucket<DAY,totals:Object.fromEntries(Object.keys(kinds).map(kind=>[kind,events.filter(row=>row.kind===kind).length]))};
+  const events=[],totals={skill:0,read:0,manual:0};
+  for(const event of source){
+    if(event.time<start||event.time>=end)continue;
+    events.push(event);
+    const bin=bins[Math.floor((event.time-start)/bucket)];
+    if(bin){bin[event.kind]=(bin[event.kind]??0)+1;bin.total++;}
+    if(Object.hasOwn(totals,event.kind))totals[event.kind]++;
+  }
+  return {events,bins,start,end,asOf,hourly:bucket<DAY,totals};
+}
+export function skillWindow(preset,period=preset.statistics.usage.period??7,names=null){
+  const asOf=preset.statistics.usage.asOf??preset.skillManagement?.capturedAt??Date.now();
+  // Usage is refreshed independently of the static description analysis.
+  const source=[];
+  if(Array.isArray(preset.skills)){
+    for(const skill of preset.skills){
+      if(names&&!names.has(skill.name))continue;
+      for(const event of skill.usage?.events??[])if(event.time!=null&&event.time<=asOf)source.push({...event,name:skill.name});
+    }
+    for(const skill of preset.disabledSkills??[]){
+      if(names&&!names.has(skill.name))continue;
+      for(const event of skill.usage?.events??[])if(event.time!=null&&event.time<=asOf)source.push({...event,name:skill.name});
+    }
+  }else{
+    for(const event of preset.skillManagement?.events??[]){
+      if(event.time!=null&&event.time<=asOf&&(!names||names.has(event.name)))source.push(event);
+    }
+  }
+  return buildSkillWindowFromEvents(source,period,asOf);
 }
 export function selectSkillEvents(window,{skillRange=null,skillKind='all'}={}){
   return window.events.filter(event=>(!skillRange||event.time>=skillRange.start&&event.time<skillRange.end)&&(skillKind==='all'||event.kind===skillKind));
@@ -58,16 +83,38 @@ function eventRecords(events,{open=false,links=true}={}){
 export function renderSkills(preset,data,ui,{onMapModel}={}){
   const analysis=preset.skillManagement,period=ui.skillPeriod??7,search=(ui.skillQuery??'').toLowerCase(),origin=ui.skillOrigin??'all';
   const current=preset.skills.filter(s=>(origin==='all'||s.provenance?.origin===origin));
-  const window=skillWindow(preset,period,new Set(current.map(s=>s.name))),selected=selectSkillEvents(window,ui),counts=new Map();for(const event of selected)counts.set(event.name,(counts.get(event.name)??0)+1);
+  const asOf=preset.statistics.usage.asOf??preset.skillManagement?.capturedAt??Date.now();
+  const currentNames=new Set(current.map(s=>s.name)),eventsBySkill=new Map(),currentSource=[];
+  const pushEvent=(name,event)=>{
+    if(event.time==null||event.time>asOf)return;
+    let list=eventsBySkill.get(name);
+    if(!list){list=[];eventsBySkill.set(name,list);}
+    list.push(event);
+    if(currentNames.has(name))currentSource.push(event);
+  };
+  if(Array.isArray(preset.skills)){
+    for(const skill of preset.skills)for(const event of skill.usage?.events??[])pushEvent(skill.name,{...event,name:skill.name});
+    for(const skill of preset.disabledSkills??[])for(const event of skill.usage?.events??[])pushEvent(skill.name,{...event,name:skill.name});
+  }else{
+    for(const event of preset.skillManagement?.events??[])pushEvent(event.name,event);
+  }
+  const window=buildSkillWindowFromEvents(currentSource,period,asOf),selected=selectSkillEvents(window,ui),counts=new Map();for(const event of selected)counts.set(event.name,(counts.get(event.name)??0)+1);
   const chartFiltered=ui.skillRange||ui.skillKind&&ui.skillKind!=='all';
   const rows=current.filter(s=>(!chartFiltered||counts.has(s.name))&&(!ui.skillActivity||ui.skillActivity==='all'||ui.skillActivity==='read'&&counts.has(s.name)||ui.skillActivity==='unread'&&!counts.has(s.name))&&(!ui.skillChanged||skillModifiedAfterRead(s))&&(!ui.skillUnused||s.usage.unusedCandidate)&&(!search||[s.name,s.description,s.sourceLabel].join(' ').toLowerCase().includes(search))).sort((a,b)=>ui.skillSort==='size'?b.bodyTokens-a.bodyTokens:ui.skillSort==='updated'?b.modifiedAt-a.modifiedAt:ui.skillSort==='last'?(b.usage.lastLoadedAt??0)-(a.usage.lastLoadedAt??0):(counts.get(b.name)??0)-(counts.get(a.name)??0)||a.name.localeCompare(b.name));
-  const pairs=analysis?.pairs??[];
+  const pairs=analysis?.pairs??[],relatedBySkill=new Map();
+  for(const pair of pairs){
+    for(const side of pair.left===pair.right?[pair.left]:[pair.left,pair.right]){
+      let list=relatedBySkill.get(side);
+      if(!list){list=[];relatedBySkill.set(side,list);}
+      list.push(pair);
+    }
+  }
   return __ttUi`<div class="skills-heading"><div><h2>Skill 管理</h2><p>使用记录、内容大小与维护情况。</p></div><span>${preset.skills.length} 项当前 Skill</span></div><div class="skill-overview-strip"><span><b>${preset.skills.length}</b> 项当前 Skill</span><span>${preset.scopeAllWorkspaces?__ttUi('正文按来源去重'):__ttUi('正文合计')} <b>≈ ${n(preset.statistics.skillBodies)}</b> tokens</span><span>${preset.statistics.usage.sessions} 个同预设会话</span></div>
   <div class="skill-controls"><select id="skill-origin" aria-label="Skill 来源">${[['all',__ttUi('全部来源')],['official',__ttUi('DSH 官方')],['personal',__ttUi('我的内容')],['plugin',__ttUi('我的插件')]].map(([v,label])=>`<option value="${v}" ${v===origin?'selected':''}>${label}</option>`).join('')}</select></div>
   ${current.length?renderSkillLandscape(preset,current,counts,ui,chartPanel(preset,window,{...ui,skillChartWidth:globalThis.document?.getElementById('skill-management-panel')?.clientWidth||820}),data.demoExamples,onMapModel):`<div class="empty-state"><strong>${preset.skills.length?__ttUi('所选来源没有 Skill'):__ttUi('这个预设未配置 Skill 目录')}</strong></div>`}
   <div class="skill-findings-strip"><span>当前 Skill · ${preset.skills.length} 项</span><span>目录 ≈ ${n(preset.statistics.categories.find(c=>c.id==='skills').tokens)} tokens · 正文按需加载</span></div>
   ${ui.skillActivity&&ui.skillActivity!=='all'||ui.skillChanged?__ttUi`<div class="skill-list-selection"><span>列表筛选：${ui.skillChanged?__ttUi('最近读取后有修改'):ui.skillActivity==='read'?__ttUi('有读取记录'):__ttUi('无读取记录')}</span><button data-skill-action="clear-activity">清除 ×</button></div>`:''}<div class="skill-list-heading"><label class="skill-search"><span aria-hidden="true">⌕</span><input type="search" id="skill-query" aria-label="查找 Skill" placeholder="查找名称、用途或来源" value="${e(ui.skillQuery??'')}"></label><h3><span>${rows.length} 项</span></h3><label><input type="checkbox" id="skill-unused" title="样本中至少 3 个会话可见，且没有读取记录" ${ui.skillUnused?'checked':''}>未见使用</label><select id="skill-sort" aria-label="Skill 排序">${[['usage',__ttUi('按读取次数')],['last',__ttUi('按最近读取')],['updated',__ttUi('按文件修改时间')],['size',__ttUi('按正文大小')]].map(([v,label])=>`<option value="${v}" ${v===(ui.skillSort??'usage')?'selected':''}>${label}</option>`).join('')}</select></div>
-  <div class="skill-manager-list">${rows.map(s=>{const related=pairs.filter(pair=>pair.left===s.name||pair.right===s.name),own=skillWindow(preset,period,new Set([s.name]));return __ttUi`<article class="managed-skill"><button class="managed-skill-main" data-skill-action="open" data-name="${e(s.name)}"><span class="managed-skill-label"><strong>${e(s.name)}</strong><span class="managed-skill-description">${e(s.description)}</span><span class="skill-time-line">${badge(s)}<span>文件修改 ${short(s.modifiedAt)}</span><span>最近读取 ${short(s.usage.lastLoadedAt)}</span></span></span><span class="managed-skill-use">${chart(own,{mini:true})}<strong>${counts.get(s.name)??0}<small>次</small></strong></span><span class="managed-skill-size"><strong>${n(s.bodyTokens)}</strong><small>正文 tokens</small><span>目录 ${n(s.catalogTokens)}</span></span><span class="managed-arrow">›</span></button>${related.length?__ttUi`<button class="skill-related-link" data-skill-action="open" data-name="${e(s.name)}">${related.length} 项职责或约束线索${related.some(pair=>pair.references.length)?__ttUi(' · 含明确引用关系'):''} →</button>`:''}</article>`;}).join('')||__ttUi('<p class="skill-list-empty">没有符合当前筛选的 Skill。</p>')}</div>
+  <div class="skill-manager-list">${rows.map(s=>{const related=relatedBySkill.get(s.name)??[],own=buildSkillWindowFromEvents(eventsBySkill.get(s.name)??[],period,asOf);return __ttUi`<article class="managed-skill"><button class="managed-skill-main" data-skill-action="open" data-name="${e(s.name)}"><span class="managed-skill-label"><strong>${e(s.name)}</strong><span class="managed-skill-description">${e(s.description)}</span><span class="skill-time-line">${badge(s)}<span>文件修改 ${short(s.modifiedAt)}</span><span>最近读取 ${short(s.usage.lastLoadedAt)}</span></span></span><span class="managed-skill-use">${chart(own,{mini:true})}<strong>${counts.get(s.name)??0}<small>次</small></strong></span><span class="managed-skill-size"><strong>${n(s.bodyTokens)}</strong><small>正文 tokens</small><span>目录 ${n(s.catalogTokens)}</span></span><span class="managed-arrow">›</span></button>${related.length?__ttUi`<button class="skill-related-link" data-skill-action="open" data-name="${e(s.name)}">${related.length} 项职责或约束线索${related.some(pair=>pair.references.length)?__ttUi(' · 含明确引用关系'):''} →</button>`:''}</article>`;}).join('')||__ttUi('<p class="skill-list-empty">没有符合当前筛选的 Skill。</p>')}</div>
   <p class="quiet-note">使用记录更新于 ${full(window.asOf)}。${preset.skills.some(s=>s.usage.untimed)?__ttUi('部分历史读取缺少发生时间，未画入图中。'):''}</p>`;
 }
 export function globalSkillPreset(data,preset,skill){

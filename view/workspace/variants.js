@@ -8,7 +8,7 @@ export const originInfo={
   unknown:{name:'来源待确认',short:'待确认',symbol:'?',description:'保留待核对的来源'},
 };
 const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const n=value=>value==null?'待组装':value>=1000?(value/1000).toFixed(1)+'k':Math.round(value).toLocaleString('zh-CN');
+const n=value=>{if(value==null||!Number.isFinite(value))return '待组装';const abs=Math.abs(value),unit=(div,suffix)=>{const v=value/div;return v.toFixed(Math.abs(v)>=10?1:2).replace(/\.?0+$/,'')+suffix;};if(abs>=1e12)return unit(1e12,'T');if(abs>=1e9)return unit(1e9,'B');if(abs>=1e6)return unit(1e6,'M');if(abs>=1e3)return unit(1e3,'K');return Math.round(value).toLocaleString('zh-CN');};
 const num=value=>Number(value??0).toLocaleString('zh-CN');
 const keys=['system','instructions','tools','skills','injections'];
 const icon=(id,size='')=>`<span class="origin-icon ${id} ${size}" aria-hidden="true">${originIcon(id)}</span>`;
